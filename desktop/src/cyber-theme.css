@@ -528,6 +528,7 @@ body,
 .service-preferences-card .ant-select-content-value {
   color: #eaf4ff !important;
   -webkit-text-fill-color: #eaf4ff !important;
+  background: transparent !important;
 }
 
 .content .ant-input::placeholder,
