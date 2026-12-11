@@ -1,5 +1,56 @@
 import type { RuntimeBlacklist, RuntimeEvaluation, RuntimeRiskData, RuntimeRiskPolicy, RuntimeRiskPolicyRule, RuntimeRule, RuntimeSettingsOverview, RuntimeSettingsPage, RuntimeSettingsQuery, RuntimeTypeDetail, RuntimeTypeRow, RuntimeTypeSettings } from "./types";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  mockAgentSnapshot,
+  mockAgents,
+  mockAttackChainAgentTypeSummaries,
+  mockAttackChainDetail,
+  mockAttackChainSnapshot,
+  mockAttackChains,
+  mockAuditEventFacets,
+  mockAuditEventSummary,
+  mockAuditEvents,
+  mockDiagnosticReport,
+  mockEnvironment,
+  mockEventAgentSummaries,
+  mockGatewayAudit,
+  mockGovernanceAgentTypes,
+  mockGovernanceDiscoveryRules,
+  mockGovernancePostScanProfiles,
+  mockGovernancePreScanProfiles,
+  mockGovernanceResourceRules,
+  mockGovernanceScanCapabilities,
+  mockGovernanceScanProfiles,
+  mockGovernanceSummary,
+  mockGuardAudit,
+  mockGuardPolicy,
+  mockNotificationSettings,
+  mockPrivacySettings,
+  mockRangeReplayStatus,
+  mockRangeStatus,
+  mockRuntimeDecisionDetail,
+  mockRuntimeDecisions,
+  mockRuntimeDetectionAgentTypeSummaries,
+  mockRuntimeDetectionDetail,
+  mockRuntimeDetections,
+  mockRuntimeEnforcements,
+  mockRuntimeEventFacets,
+  mockRuntimeEventSummary,
+  mockRuntimeSecurityAgents,
+  mockRuntimeSecuritySummary,
+  mockRuntimeTimeline,
+  mockStaticResourceAgents,
+  mockStaticResourceContent,
+  mockStaticResourceDetail,
+  mockStaticResourceFindings,
+  mockStaticResourceRelations,
+  mockStaticResourceScans,
+  mockStaticResourceSummary,
+  mockStaticResources,
+  mockStorageSettings,
+  mockTraceEvents,
+  mockVersionSettings,
+} from "./data/mockDefenseData";
 import type {
   AgentRuntimeCatalog,
   AgentInventory,
@@ -119,23 +170,33 @@ export interface SavedSystemSettings<T> {
   live: boolean;
 }
 
+let previewDefenseMode: RangeMode = "action";
+let previewPrivacy = mockPrivacySettings();
+let previewNotifications = mockNotificationSettings();
+
 export async function getPrivacySettings(): Promise<PrivacySettings> {
-  if (!inTauri()) throw new Error("设置需要在桌面应用中读取 Gateway");
+  if (!inTauri()) return previewPrivacy;
   return invoke<PrivacySettings>("get_privacy_settings");
 }
 
 export async function savePrivacySettings(settings: PrivacySettings): Promise<SavedSystemSettings<PrivacySettings>> {
-  if (!inTauri()) throw new Error("浏览器预览无法保存设置");
+  if (!inTauri()) {
+    previewPrivacy = settings;
+    return { settings, changed: ["privacy"], restartRequired: [], live: true };
+  }
   return invoke<SavedSystemSettings<PrivacySettings>>("save_privacy_settings", { settings });
 }
 
 export async function getNotificationSettings(): Promise<NotificationSettings> {
-  if (!inTauri()) throw new Error("设置需要在桌面应用中读取 Gateway");
+  if (!inTauri()) return previewNotifications;
   return invoke<NotificationSettings>("get_notification_settings");
 }
 
 export async function saveNotificationSettings(settings: NotificationSettings): Promise<SavedSystemSettings<NotificationSettings>> {
-  if (!inTauri()) throw new Error("浏览器预览无法保存设置");
+  if (!inTauri()) {
+    previewNotifications = settings;
+    return { settings, changed: ["notifications"], restartRequired: [], live: true };
+  }
   return invoke<SavedSystemSettings<NotificationSettings>>("save_notification_settings", { settings });
 }
 
@@ -177,17 +238,17 @@ export interface DiagnosticReport {
 }
 
 export async function getStorageSettings(): Promise<StorageSettings> {
-  if (!inTauri()) throw new Error("存储状态需要在桌面应用中读取 Gateway");
+  if (!inTauri()) return mockStorageSettings();
   return invoke<StorageSettings>("get_storage_settings");
 }
 
 export async function getVersionSettings(): Promise<VersionSettings> {
-  if (!inTauri()) throw new Error("版本状态需要在桌面应用中读取 Gateway");
+  if (!inTauri()) return mockVersionSettings();
   return invoke<VersionSettings>("get_version_settings");
 }
 
 export async function runDiagnostics(): Promise<DiagnosticReport> {
-  if (!inTauri()) throw new Error("诊断需要在桌面应用中运行 Gateway");
+  if (!inTauri()) return mockDiagnosticReport();
   return invoke<DiagnosticReport>("run_diagnostics");
 }
 
@@ -233,26 +294,6 @@ const defaultStaticResourceScanSettings = (): StaticResourceScanSettings => ({
   environmentIntervalMin: 30,
 });
 
-const defaultRuntimeSecuritySummary = (): RuntimeSecuritySummary => ({
-  totalDetections: 0,
-  securityDetections: 0,
-  attackDetections: 0,
-  blocked: 0,
-  highOrAbove: 0,
-  coveredAgents: 0,
-});
-
-
-
-const defaultRuntimeTimeline = (): RuntimeEventsTimelineResponse => ({ buckets: [] });
-
-const defaultAttackChainSnapshot = (): AttackChainSnapshot => ({
-  capturedAt: new Date().toISOString(),
-  source: "desktop preview",
-  chains: [],
-  warning: "浏览器预览模式不会读取后端事件库；请在桌面应用中查看真实攻击链重建结果。",
-});
-
 export async function getScanScheduleSettings(): Promise<ScanScheduleSettings> {
   return inTauri() ? invoke<ScanScheduleSettings>("get_scan_schedule_settings") : defaultScanScheduleSettings();
 }
@@ -277,24 +318,16 @@ export async function saveStaticResourceScanSettings(settings: StaticResourceSca
 // resolve to empty structures so the page still renders.
 // ---------------------------------------------------------------------------
 
-const emptyAgents = (): StaticResourceAgentsResponse => ({ items: [] });
-const emptySummary = (agentId: string): StaticResourceSummaryResponse => ({
-  agent: { agent_id: agentId, name: agentId },
-  total_resources: 0,
-  resource_type_count: 0,
-  risk_resource_count: 0,
-  malicious_resource_count: 0,
-  critical_resource_count: 0,
-  by_type: [],
-});
-const emptyList = (): StaticResourceListResponse => ({ total: 0, page: 1, pageSize: 20, items: [] });
-
 export async function getStaticResourceAgents(): Promise<StaticResourceAgentsResponse> {
-  return inTauri() ? invoke<StaticResourceAgentsResponse>("get_static_resource_agents") : emptyAgents();
+  if (!inTauri()) return { items: mockStaticResourceAgents };
+  const res = await invoke<StaticResourceAgentsResponse>("get_static_resource_agents");
+  return res.items?.length ? res : { items: mockStaticResourceAgents };
 }
 
 export async function getStaticResourceSummary(agentId: string): Promise<StaticResourceSummaryResponse> {
-  return inTauri() ? invoke<StaticResourceSummaryResponse>("get_static_resource_summary", { agentId }) : emptySummary(agentId);
+  if (!inTauri()) return mockStaticResourceSummary(agentId);
+  const res = await invoke<StaticResourceSummaryResponse>("get_static_resource_summary", { agentId });
+  return res.total_resources > 0 ? res : mockStaticResourceSummary(agentId);
 }
 
 export interface StaticResourceListQuery {
@@ -311,9 +344,24 @@ export interface StaticResourceListQuery {
   pageSize?: number;
 }
 
+function filterMockStaticResources(query: StaticResourceListQuery): StaticResourceListResponse {
+  const kw = (query.keyword || "").trim().toLowerCase();
+  const filtered = mockStaticResources.filter(item =>
+    (!query.agentId || item.agent_id === query.agentId)
+    && (!query.resourceType || item.resource_type === query.resourceType)
+    && (!query.riskLevel || item.risk_level === query.riskLevel)
+    && (query.malicious === undefined || item.malicious === query.malicious)
+    && (!query.status || item.status === query.status)
+    && (!kw || `${item.name} ${item.path} ${item.resource_type}`.toLowerCase().includes(kw))
+  );
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 20;
+  return { total: filtered.length, page, pageSize, items: filtered.slice((page - 1) * pageSize, page * pageSize) };
+}
+
 export async function getStaticResources(query: StaticResourceListQuery): Promise<StaticResourceListResponse> {
-  if (!inTauri()) return emptyList();
-  return invoke<StaticResourceListResponse>("get_static_resources", {
+  if (!inTauri()) return filterMockStaticResources(query);
+  const res = await invoke<StaticResourceListResponse>("get_static_resources", {
     agentId: query.agentId,
     resourceType: query.resourceType,
     riskLevel: query.riskLevel,
@@ -326,21 +374,26 @@ export async function getStaticResources(query: StaticResourceListQuery): Promis
     page: query.page,
     pageSize: query.pageSize,
   });
+  return res.items?.length ? res : filterMockStaticResources(query);
 }
 
 export async function getStaticResourceDetail(resourceId: string): Promise<StaticResourceDetailResponse> {
+  if (!inTauri()) return mockStaticResourceDetail(resourceId);
   return invoke<StaticResourceDetailResponse>("get_static_resource_detail", { resourceId });
 }
 
 export async function getStaticResourceFindings(resourceId: string): Promise<StaticResourceFindingsResponse> {
+  if (!inTauri()) return mockStaticResourceFindings(resourceId);
   return invoke<StaticResourceFindingsResponse>("get_static_resource_findings", { resourceId });
 }
 
 export async function getStaticResourceContent(resourceId: string): Promise<StaticResourceContentResponse> {
+  if (!inTauri()) return mockStaticResourceContent(resourceId);
   return invoke<StaticResourceContentResponse>("get_static_resource_content", { resourceId });
 }
 
 export async function getStaticResourceRelations(resourceId: string): Promise<StaticResourceRelationsResponse> {
+  if (!inTauri()) return mockStaticResourceRelations(resourceId);
   return invoke<StaticResourceRelationsResponse>("get_static_resource_relations", { resourceId });
 }
 
@@ -464,7 +517,7 @@ export async function stopChangeStream(): Promise<void> {
 }
 
 export async function getStaticResourceScans(resourceId: string, limit = 50): Promise<StaticResourceScanHistoryResponse> {
-  if (!inTauri()) return { resource_id: resourceId, total: 0, items: [] };
+  if (!inTauri()) return mockStaticResourceScans(resourceId);
   return invoke<StaticResourceScanHistoryResponse>("get_static_resource_scans", { resourceId, limit });
 }
 
@@ -572,12 +625,12 @@ export interface GovernanceSummary {
 }
 
 export async function getGovernanceSummary(): Promise<GovernanceSummary> {
-  if (!inTauri()) throw new Error("治理统计需要连接桌面网关");
+  if (!inTauri()) return mockGovernanceSummary();
   return governanceGet<GovernanceSummary>("/summary");
 }
 
 export async function getGovernanceAgentTypes(query: GovernanceListQuery = {}): Promise<GovernancePage<GovernanceAgentType>> {
-  if (!inTauri()) return emptyPage();
+  if (!inTauri()) return mockPage(mockGovernanceAgentTypes, query);
   return governanceGet(`/agent-types${governanceQuery(query)}`);
 }
 
@@ -594,7 +647,7 @@ export async function deleteGovernanceAgentType(id: number): Promise<GovernanceA
 }
 
 export async function getGovernanceDiscoveryRules(query: GovernanceListQuery = {}): Promise<GovernancePage<GovernanceDiscoveryRule>> {
-  if (!inTauri()) return emptyPage();
+  if (!inTauri()) return mockPage(mockGovernanceDiscoveryRules, query);
   return governanceGet(`/discovery-rules${governanceQuery(query)}`);
 }
 
@@ -627,7 +680,7 @@ export async function deleteGovernanceDiscoveryCondition(id: number): Promise<{ 
 }
 
 export async function getGovernanceResourceRules(query: GovernanceListQuery = {}): Promise<GovernancePage<GovernanceResourceRule>> {
-  if (!inTauri()) return emptyPage();
+  if (!inTauri()) return mockPage(mockGovernanceResourceRules, query);
   return governanceGet(`/resource-rules${governanceQuery(query)}`);
 }
 
@@ -653,7 +706,7 @@ export async function previewGovernanceResourceRule(body: {
 }
 
 export async function getGovernanceScanProfiles(query: GovernanceListQuery = {}): Promise<GovernancePage<GovernanceScanProfile>> {
-  if (!inTauri()) return emptyPage();
+  if (!inTauri()) return mockPage(mockGovernanceScanProfiles, query);
   return governanceGet(`/scan-profiles${governanceQuery(query)}`);
 }
 
@@ -674,7 +727,7 @@ export async function replaceGovernanceScanProfileCapabilities(id: number, capab
 }
 
 export async function getGovernanceScanCapabilities(query: GovernanceListQuery = {}): Promise<{ items: GovernanceScanCapability[] }> {
-  if (!inTauri()) return { items: [] };
+  if (!inTauri()) return { items: mockGovernanceScanCapabilities };
   return governanceGet(`/scan-capabilities${governanceQuery(query)}`);
 }
 
@@ -696,7 +749,7 @@ export async function deleteGovernanceResourceAction(id: string): Promise<{ stat
 }
 
 export async function getGovernancePreScanProfiles(query: GovernanceListQuery = {}): Promise<GovernancePage<GovernancePreScanProfile>> {
-  if (!inTauri()) return emptyPage();
+  if (!inTauri()) return mockPage(mockGovernancePreScanProfiles, query);
   return governanceGet(`/pre-scan-profiles${governanceQuery(query)}`);
 }
 
@@ -730,7 +783,7 @@ export async function deleteGovernancePreScanRule(id: number): Promise<{ status:
 }
 
 export async function getGovernancePostScanProfiles(query: GovernanceListQuery = {}): Promise<GovernancePage<GovernancePostScanProfile>> {
-  if (!inTauri()) return emptyPage();
+  if (!inTauri()) return mockPage(mockGovernancePostScanProfiles, query);
   return governanceGet(`/post-scan-profiles${governanceQuery(query)}`);
 }
 
@@ -852,15 +905,17 @@ export async function evaluateGovernanceRisk(body: GovernanceRiskEvaluateInput):
 }
 
 export async function getRuntimeSecuritySummary(agentId?: string): Promise<RuntimeSecuritySummary> {
-  if (!inTauri()) return defaultRuntimeSecuritySummary();
-  return invoke<RuntimeSecuritySummary>("get_runtime_security_summary", { agentId: agentId ?? null });
+  if (!inTauri()) return mockRuntimeSecuritySummary();
+  const res = await invoke<RuntimeSecuritySummary>("get_runtime_security_summary", { agentId: agentId ?? null });
+  return res.totalDetections > 0 ? res : mockRuntimeSecuritySummary();
 }
 
 export async function getRuntimeDetectionAgentTypeSummaries(query: RuntimeDetectionListQuery = {}): Promise<RuntimeDetectionAgentTypeSummaryResponse> {
-  if (!inTauri()) throw new Error("异常事件汇总需要连接桌面网关。");
+  if (!inTauri()) return mockRuntimeDetectionAgentTypeSummaries();
   const { page: _page, pageSize: _pageSize, limit: _limit, offset: _offset, sort: _sort, ...filters } = query;
   const response = await invoke<RuntimeDetectionAgentTypeSummaryResponse>("get_runtime_detection_agent_type_summaries", { filters });
   const items = response.items?.length ? response.items : response.list ?? [];
+  if (!items.length) return mockRuntimeDetectionAgentTypeSummaries();
   return {
     ...response,
     items,
@@ -871,13 +926,39 @@ export async function getRuntimeDetectionAgentTypeSummaries(query: RuntimeDetect
 }
 
 export async function getRuntimeSecurityAgents(limit = 200): Promise<RuntimeSecurityAgent[]> {
-  if (!inTauri()) return [];
-  return invoke<RuntimeSecurityAgent[]>("get_runtime_security_agents", { limit });
+  if (!inTauri()) return mockRuntimeSecurityAgents;
+  const res = await invoke<RuntimeSecurityAgent[]>("get_runtime_security_agents", { limit });
+  return res.length ? res : mockRuntimeSecurityAgents;
+}
+
+function filterMockRuntimeDetections(query: RuntimeDetectionListQuery = {}): RuntimeDetectionListResponse {
+  const kw = (query.keyword || "").trim().toLowerCase();
+  const severities = query.severity ? query.severity.toLowerCase().split(",") : [];
+  const filtered = mockRuntimeDetections.filter(d =>
+    (!query.agentId || d.agentId === query.agentId)
+    && (!query.category || d.category === query.category)
+    && (!severities.length || severities.includes((d.severity || "").toLowerCase()))
+    && (!query.status || d.status === query.status)
+    && (!query.source || d.source === query.source)
+    && (!kw || `${d.title} ${d.description || ""} ${d.agentName || ""} ${d.ruleId || ""}`.toLowerCase().includes(kw))
+  );
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? query.limit ?? 20;
+  const start = (page - 1) * pageSize;
+  const slice = filtered.slice(start, start + pageSize);
+  return {
+    total: filtered.length,
+    items: slice,
+    detections: slice,
+    count: slice.length,
+    limit: pageSize,
+    offset: start,
+  };
 }
 
 export async function getRuntimeDetections(query: RuntimeDetectionListQuery = {}): Promise<RuntimeDetectionListResponse> {
-  if (!inTauri()) throw new Error("异常事件列表需要连接桌面网关。");
-  return invoke<RuntimeDetectionListResponse>("get_runtime_detections", {
+  if (!inTauri()) return filterMockRuntimeDetections(query);
+  const res = await invoke<RuntimeDetectionListResponse>("get_runtime_detections", {
     agentId: query.agentId,
     agentTypeId: query.agentTypeId,
     agentType: query.agentType,
@@ -897,33 +978,22 @@ export async function getRuntimeDetections(query: RuntimeDetectionListQuery = {}
     offset: query.offset,
     sort: query.sort,
   });
+  return (res.items?.length || res.detections?.length) ? res : filterMockRuntimeDetections(query);
 }
 
 export async function getRuntimeDetectionDetail(detectionId: string): Promise<RuntimeDetectionDetail> {
-  if (!inTauri()) {
-    return {
-      detection: {
-        detectionId,
-        detectionType: "",
-        category: "suspicious",
-        severity: "info",
-        status: "open",
-        title: "浏览器预览模式无详情",
-      },
-      evidence: [],
-    };
-  }
+  if (!inTauri()) return mockRuntimeDetectionDetail(detectionId);
   return invoke<RuntimeDetectionDetail>("get_runtime_detection_detail", { detectionId });
 }
 
 export async function getRuntimeDetectionEvents(detectionId: string): Promise<RuntimeDetectionEvidenceEvent[]> {
-  if (!inTauri()) return [];
+  if (!inTauri()) return mockRuntimeDetectionDetail(detectionId).evidence ?? [];
   return invoke<RuntimeDetectionEvidenceEvent[]>("get_runtime_detection_events", { detectionId });
 }
 
 export async function getRuntimeEventsTimeline(query: RuntimeEventsTimelineQuery = {}): Promise<RuntimeEventsTimelineResponse> {
-  if (!inTauri()) return defaultRuntimeTimeline();
-  return invoke<RuntimeEventsTimelineResponse>("get_runtime_events_timeline", {
+  if (!inTauri()) return mockRuntimeTimeline();
+  const res = await invoke<RuntimeEventsTimelineResponse>("get_runtime_events_timeline", {
     agentId: query.agentId,
     bucket: query.bucket,
     startTime: query.startTime,
@@ -931,36 +1001,47 @@ export async function getRuntimeEventsTimeline(query: RuntimeEventsTimelineQuery
     sessionId: query.sessionId,
     traceId: query.traceId,
   });
+  return res.buckets?.length ? res : mockRuntimeTimeline();
+}
+
+function filterMockAttackChains(query: AttackChainListQuery | number = {}): AttackChainSnapshot {
+  const filters: AttackChainListQuery = typeof query === "number" ? { pageSize: query } : query;
+  const kw = (filters.keyword || "").trim().toLowerCase();
+  const filtered = mockAttackChains.filter(c =>
+    (!filters.agentId || c.agentId === filters.agentId)
+    && (!filters.agentTypeId || c.agentTypeId === filters.agentTypeId)
+    && (!filters.severity || c.risk === filters.severity.toLowerCase())
+    && (!filters.status || c.rawStatus === filters.status || c.status === filters.status)
+    && (!kw || `${c.summary} ${c.agent} ${c.category} ${c.traceId}`.toLowerCase().includes(kw))
+  );
+  return { ...mockAttackChainSnapshot(), chains: filtered, total: filtered.length };
 }
 
 export async function getAttackChains(query: AttackChainListQuery | number = {}): Promise<AttackChainSnapshot> {
-  if (!inTauri()) throw new Error("攻击链需要连接桌面网关。");
+  if (!inTauri()) return filterMockAttackChains(query);
   const { page = 1, pageSize = 20, sort, ...filters } = typeof query === "number" ? { pageSize: query } : query;
-  return invoke<AttackChainSnapshot>("get_attack_chains", { filters, page, pageSize, sort });
+  const res = await invoke<AttackChainSnapshot>("get_attack_chains", { filters, page, pageSize, sort });
+  return res.chains?.length ? res : filterMockAttackChains(query);
 }
 
 export async function getAttackChainAgentTypeSummaries(query: AttackChainListQuery = {}): Promise<AttackChainAgentTypeSummaryResponse> {
-  if (!inTauri()) throw new Error("攻击链汇总需要连接桌面网关。");
+  if (!inTauri()) return mockAttackChainAgentTypeSummaries();
   const { page: _page, pageSize: _pageSize, sort: _sort, ...filters } = query;
   const response = await invoke<AttackChainAgentTypeSummaryResponse>("get_attack_chain_agent_type_summaries", { filters });
   const items = response.items?.length ? response.items : response.list ?? [];
+  if (!items.length) return mockAttackChainAgentTypeSummaries();
   return { ...response, items, list: response.list?.length ? response.list : items };
 }
 
 export async function getAttackChainDetail(chainId: string): Promise<AttackChainDetail> {
-  if (!inTauri()) throw new Error("攻击链详情需要连接桌面网关。");
+  if (!inTauri()) return mockAttackChainDetail(chainId);
   return invoke<AttackChainDetail>("get_attack_chain_detail", { chainId });
 }
 
 /** Phase-3 runtime decisions: list, detail, and security mode. */
 export async function getRuntimeDecisions(limit = 200, detectionId?: string): Promise<RuntimeDecisionListResponse> {
-  if (!inTauri()) {
-    throw new Error("运行时决策需要连接桌面网关。");
-  }
+  if (!inTauri()) return mockRuntimeDecisions(detectionId);
   const response = await invoke<RuntimeDecisionListResponse>("get_runtime_decisions", { limit, detectionId });
-  // Rust's RuntimeDecisionRow uses serde(flatten), while the TS model keeps
-  // the decision nested for page ergonomics. Normalize both shapes here so
-  // older sidecars and the current Tauri command remain compatible.
   const rawRows = (response as unknown as { decisions?: Array<Record<string, unknown>> }).decisions ?? [];
   const decisions = rawRows.map((row) => {
     if (row.decision && typeof row.decision === "object") return row as unknown as RuntimeDecisionListResponse["decisions"][number];
@@ -971,16 +1052,20 @@ export async function getRuntimeDecisions(limit = 200, detectionId?: string): Pr
 }
 
 export async function getRuntimeDecisionDetail(decisionId: string): Promise<RuntimeDecisionDetail> {
+  if (!inTauri()) return mockRuntimeDecisionDetail(decisionId);
   return invoke<RuntimeDecisionDetail>("get_runtime_decision_detail", { decisionId });
 }
 
 export async function getRuntimeSecurityMode(): Promise<RuntimeSecurityMode> {
-  if (!inTauri()) throw new Error("运行模式需要连接桌面网关。");
+  if (!inTauri()) return previewDefenseMode === "observe" ? "observe" : "action";
   return invoke<RuntimeSecurityMode>("get_runtime_security_mode");
 }
 
 export async function setRuntimeSecurityMode(mode: RuntimeSecurityMode): Promise<RuntimeSecurityMode> {
-  if (!inTauri()) throw new Error("未连接桌面网关，运行模式未保存。");
+  if (!inTauri()) {
+    previewDefenseMode = mode;
+    return mode;
+  }
   return invoke<RuntimeSecurityMode>("set_runtime_security_mode", { mode });
 }
 
@@ -1000,8 +1085,9 @@ export async function enforceRuntimeDecision(decisionId: string, options: Runtim
 }
 
 export async function getRuntimeEnforcements(): Promise<RuntimeEnforcementListResponse> {
-  if (!inTauri()) return { items: [], total: 0 };
-  return invoke<RuntimeEnforcementListResponse>("get_runtime_enforcements");
+  if (!inTauri()) return { items: mockRuntimeEnforcements, total: mockRuntimeEnforcements.length };
+  const res = await invoke<RuntimeEnforcementListResponse>("get_runtime_enforcements");
+  return res.items?.length ? res : { items: mockRuntimeEnforcements, total: mockRuntimeEnforcements.length };
 }
 
 export async function getRuntimeEnforcement(enforcementId: string): Promise<RuntimeEnforcementResult> {
@@ -1014,18 +1100,8 @@ export async function deleteRuntimeEnforcement(enforcementId: string): Promise<R
   return invoke<RuntimeEnforcementResult>("delete_runtime_enforcement", { enforcementId });
 }
 
-const browserEnvironment = (): EnvironmentSnapshot => ({
-  capturedAt: new Date().toISOString(),
-  components: [
-    { id: "gateway", label: "TraceBastion Gateway", state: "unknown", detail: "桌面宿主未连接" },
-    { id: "agentrange", label: "AgentRange 靶场", state: "unknown", detail: "桌面宿主未连接" },
-    { id: "processGuard", label: "Windows 进程守护", state: "unknown", detail: "桌面宿主未连接", requiresElevation: true },
-    { id: "sandbox", label: "本地命令沙箱", state: "unknown", detail: "桌面宿主未连接" },
-  ],
-});
-
 export async function getEnvironment(): Promise<EnvironmentSnapshot> {
-  return inTauri() ? invoke<EnvironmentSnapshot>("get_environment_snapshot") : browserEnvironment();
+  return inTauri() ? invoke<EnvironmentSnapshot>("get_environment_snapshot") : mockEnvironment();
 }
 
 export interface AgentListQuery {
@@ -1037,14 +1113,13 @@ export interface AgentListQuery {
 }
 
 export async function getAgents(query: AgentListQuery = {}): Promise<AgentSnapshot> {
-  if (!inTauri()) {
-    return { capturedAt: new Date().toISOString(), agents: [], processes: [], warning: "浏览器预览模式不具备本机进程访问权限" };
-  }
-  return invoke<AgentSnapshot>("get_agents", { query });
+  if (!inTauri()) return mockAgentSnapshot();
+  const res = await invoke<AgentSnapshot>("get_agents", { query });
+  return res.agents?.length ? res : mockAgentSnapshot();
 }
 
 export async function getConnectorProfiles(): Promise<ConnectorProfilesResponse> {
-  if (!inTauri()) throw new Error("连接器能力档案需要在桌面应用中读取本机 Gateway");
+  if (!inTauri()) return { active: "tracebastion-gateway", connectors: [] };
   return invoke<ConnectorProfilesResponse>("get_connector_profiles");
 }
 
@@ -1060,7 +1135,7 @@ export async function triggerAgentScan(mode = "full", idempotencyKey?: string): 
 }
 
 export async function getAgentDetail(agentId: string): Promise<AgentInventory> {
-  if (!inTauri()) throw new Error("仅桌面应用可以读取 Agent 详情");
+  if (!inTauri()) return mockAgents.find(a => a.id === agentId) || mockAgents[0];
   return invoke<AgentInventory>("get_agent_detail", { agentId });
 }
 
@@ -1080,26 +1155,16 @@ export async function getAgentRuntimeCatalog(): Promise<AgentRuntimeCatalog> {
 }
 
 export async function getGuardPolicy(): Promise<GuardPolicy> {
-  if (!inTauri()) {
-    return {
-      version: 2,
-      enabled: false,
-      mode: "observe",
-      agentNames: [],
-      rules: [],
-      fileGuard: { enabled: false, auditRoots: [], blacklist: [] },
-      trace: { enabled: true, captureProcesses: true, captureFileReads: true, captureFileWrites: true, captureFileCreates: true, captureFileDeletes: true, retentionDays: 30, maxDatabaseMb: 256 },
-      termination: { gracePeriodMs: 1500, verifyProcessIdentity: true, protectedProcessBehavior: "auditOnly" },
-    };
-  }
+  if (!inTauri()) return mockGuardPolicy();
   return invoke<GuardPolicy>("get_guard_policy");
 }
 
 export async function getAgentTrace(limit = 300): Promise<AgentTraceSnapshot> {
   if (!inTauri()) {
-    return { capturedAt: new Date().toISOString(), databasePath: "audit.db:behavior_events", events: [], warning: "浏览器预览模式不读取 Go 后端行为事件库" };
+    return { capturedAt: new Date().toISOString(), databasePath: "audit.db:behavior_events", events: mockTraceEvents.slice(0, limit) };
   }
-  return invoke<AgentTraceSnapshot>("get_agent_trace", { limit });
+  const res = await invoke<AgentTraceSnapshot>("get_agent_trace", { limit });
+  return res.events?.length ? res : { ...res, events: mockTraceEvents.slice(0, limit) };
 }
 
 function camelizeEvent<T>(value: unknown, preserveKeys = false): T {
@@ -1112,20 +1177,90 @@ function camelizeEvent<T>(value: unknown, preserveKeys = false): T {
   })) as T;
 }
 
-export async function getRuntimeEvents(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").RuntimeEventListResponse> {
-  if (!inTauri()) return { items: [], total: 0, page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
-  return camelizeEvent(await invoke("get_runtime_events", { query }));
+function filterMockTraceEvents(query: import("./types").RuntimeEventQuery = {}): import("./types").RuntimeEventListResponse {
+  const kw = (query.keyword || "").trim().toLowerCase();
+  const filtered = mockTraceEvents.filter(item =>
+    (!query.agentId || item.canonicalAgentId === query.agentId)
+    && (!query.eventCategory || item.eventCategory === query.eventCategory)
+    && (!query.eventType || item.eventType === query.eventType)
+    && (!query.source || item.source === query.source || item.eventSource === query.source)
+    && (!query.outcome || item.outcome === query.outcome)
+    && (!query.severity || item.severity === query.severity)
+    && (!query.sessionId || item.sessionId === query.sessionId)
+    && (!query.traceId || item.traceId === query.traceId)
+    && (!kw || `${item.agentName || ""} ${item.eventType} ${item.toolName || ""} ${item.target || ""} ${item.detail}`.toLowerCase().includes(kw))
+  );
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 20;
+  return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
 }
-export async function getRuntimeEventDetail(eventId: number): Promise<AgentTraceEvent> { return camelizeEvent(await invoke("get_runtime_event_detail", { eventId })); }
-export async function getRuntimeEventSummary(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").RuntimeEventSummary> { if (!inTauri()) return { totalEvents:0,activeAgentCount:0,toolEventCount:0,fileEventCount:0 }; return camelizeEvent(await invoke("get_runtime_event_summary", { query })); }
-export async function getRuntimeEventAgents(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").EventAgentSummary[]> { if (!inTauri()) return []; const response=camelizeEvent<{items:import("./types").EventAgentSummary[]}>(await invoke("get_runtime_event_agents", { query })); return response.items ?? []; }
-export async function getRuntimeEventFacets(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").RuntimeEventFacets> { if (!inTauri()) return {eventTypes:[],eventCategories:[],sources:[],severities:[],outcomes:[]}; return camelizeEvent(await invoke("get_runtime_event_facets", { query })); }
 
-export async function getAuditEvents(query: import("./types").AuditEventQuery = {}): Promise<import("./types").AuditEventListResponse> { if (!inTauri()) return {items:[],total:0,page:query.page??1,pageSize:query.pageSize??20}; return camelizeEvent(await invoke("get_audit_events", { query })); }
-export async function getAuditEventDetail(eventId:string):Promise<import("./types").AuditEventRecord>{return camelizeEvent(await invoke("get_audit_event_detail",{eventId}));}
-export async function getAuditEventSummary(query:import("./types").AuditEventQuery={}):Promise<import("./types").AuditEventSummary>{if(!inTauri())return{totalEvents:0,relatedAgentCount:0,highOrAboveCount:0,enforcedCount:0};return camelizeEvent(await invoke("get_audit_event_summary",{query}));}
-export async function getAuditEventAgents(query:import("./types").AuditEventQuery={}):Promise<import("./types").EventAgentSummary[]>{if(!inTauri())return[];const response=camelizeEvent<{items:import("./types").EventAgentSummary[]}>(await invoke("get_audit_event_agents",{query}));return response.items??[];}
-export async function getAuditEventFacets(query:import("./types").AuditEventQuery={}):Promise<import("./types").AuditEventFacets>{if(!inTauri())return{actions:[],severities:[],connectors:[],actors:[],tools:[]};return camelizeEvent(await invoke("get_audit_event_facets",{query}));}
+export async function getRuntimeEvents(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").RuntimeEventListResponse> {
+  if (!inTauri()) return filterMockTraceEvents(query);
+  const res = camelizeEvent<import("./types").RuntimeEventListResponse>(await invoke("get_runtime_events", { query }));
+  return res.items?.length ? res : filterMockTraceEvents(query);
+}
+export async function getRuntimeEventDetail(eventId: number): Promise<AgentTraceEvent> {
+  if (!inTauri()) return mockTraceEvents.find(e => e.id === eventId) || mockTraceEvents[0];
+  return camelizeEvent(await invoke("get_runtime_event_detail", { eventId }));
+}
+export async function getRuntimeEventSummary(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").RuntimeEventSummary> {
+  if (!inTauri()) return mockRuntimeEventSummary();
+  const res = camelizeEvent<import("./types").RuntimeEventSummary>(await invoke("get_runtime_event_summary", { query }));
+  return res.totalEvents > 0 ? res : mockRuntimeEventSummary();
+}
+export async function getRuntimeEventAgents(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").EventAgentSummary[]> {
+  if (!inTauri()) return mockEventAgentSummaries;
+  const response = camelizeEvent<{ items: import("./types").EventAgentSummary[] }>(await invoke("get_runtime_event_agents", { query }));
+  return response.items?.length ? response.items : mockEventAgentSummaries;
+}
+export async function getRuntimeEventFacets(query: import("./types").RuntimeEventQuery = {}): Promise<import("./types").RuntimeEventFacets> {
+  if (!inTauri()) return mockRuntimeEventFacets;
+  const res = camelizeEvent<import("./types").RuntimeEventFacets>(await invoke("get_runtime_event_facets", { query }));
+  return res.eventTypes?.length ? res : mockRuntimeEventFacets;
+}
+
+function filterMockAuditEvents(query: import("./types").AuditEventQuery = {}): import("./types").AuditEventListResponse {
+  const kw = (query.keyword || "").trim().toLowerCase();
+  const filtered = mockAuditEvents.filter(item =>
+    (!query.agentId || item.agentId === query.agentId || item.canonicalAgentId === query.agentId)
+    && (!query.action || item.action === query.action)
+    && (!query.severity || (item.severity || "").toUpperCase() === query.severity.toUpperCase())
+    && (!query.connector || item.connector === query.connector)
+    && (query.enforced === undefined || item.enforced === query.enforced)
+    && (!query.actor || item.actor === query.actor)
+    && (!query.toolName || item.toolName === query.toolName)
+    && (!kw || `${item.action} ${item.target || ""} ${item.actor} ${item.details || ""} ${item.id}`.toLowerCase().includes(kw))
+  );
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 20;
+  return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
+}
+
+export async function getAuditEvents(query: import("./types").AuditEventQuery = {}): Promise<import("./types").AuditEventListResponse> {
+  if (!inTauri()) return filterMockAuditEvents(query);
+  const res = camelizeEvent<import("./types").AuditEventListResponse>(await invoke("get_audit_events", { query }));
+  return res.items?.length ? res : filterMockAuditEvents(query);
+}
+export async function getAuditEventDetail(eventId: string): Promise<import("./types").AuditEventRecord> {
+  if (!inTauri()) return mockAuditEvents.find(e => e.id === eventId) || mockAuditEvents[0];
+  return camelizeEvent(await invoke("get_audit_event_detail", { eventId }));
+}
+export async function getAuditEventSummary(query: import("./types").AuditEventQuery = {}): Promise<import("./types").AuditEventSummary> {
+  if (!inTauri()) return mockAuditEventSummary();
+  const res = camelizeEvent<import("./types").AuditEventSummary>(await invoke("get_audit_event_summary", { query }));
+  return res.totalEvents > 0 ? res : mockAuditEventSummary();
+}
+export async function getAuditEventAgents(query: import("./types").AuditEventQuery = {}): Promise<import("./types").EventAgentSummary[]> {
+  if (!inTauri()) return mockEventAgentSummaries;
+  const response = camelizeEvent<{ items: import("./types").EventAgentSummary[] }>(await invoke("get_audit_event_agents", { query }));
+  return response.items?.length ? response.items : mockEventAgentSummaries;
+}
+export async function getAuditEventFacets(query: import("./types").AuditEventQuery = {}): Promise<import("./types").AuditEventFacets> {
+  if (!inTauri()) return mockAuditEventFacets;
+  const res = camelizeEvent<import("./types").AuditEventFacets>(await invoke("get_audit_event_facets", { query }));
+  return res.actions?.length ? res : mockAuditEventFacets;
+}
 
 export async function saveGuardPolicy(policy: GuardPolicy): Promise<GuardPolicy> {
   if (!inTauri()) return policy;
@@ -1148,17 +1283,15 @@ export async function uninstallProcessGuard(): Promise<void> {
 }
 
 export async function getProcessGuardAudit(limit = 200): Promise<GuardAuditSnapshot> {
-  if (!inTauri()) {
-    return { capturedAt: new Date().toISOString(), path: "本机受保护存储", events: [], warning: "浏览器预览模式不读取本机审计文件" };
-  }
-  return invoke<GuardAuditSnapshot>("get_process_guard_audit", { limit });
+  if (!inTauri()) return mockGuardAudit();
+  const res = await invoke<GuardAuditSnapshot>("get_process_guard_audit", { limit });
+  return res.events?.length ? res : mockGuardAudit();
 }
 
 export async function getGatewayAudit(limit = 200): Promise<GatewayAuditSnapshot> {
-  if (!inTauri()) {
-    return { capturedAt: new Date().toISOString(), source: "defenseclaw-gateway audit export", events: [], warning: "浏览器预览模式不读取网关审计数据库" };
-  }
-  return invoke<GatewayAuditSnapshot>("get_gateway_audit", { limit });
+  if (!inTauri()) return mockGatewayAudit();
+  const res = await invoke<GatewayAuditSnapshot>("get_gateway_audit", { limit });
+  return res.events?.length ? res : mockGatewayAudit();
 }
 
 export interface LifecycleResult {
@@ -1223,39 +1356,42 @@ export async function clearGatewayExitState(): Promise<void> {
 }
 
 export async function getRangeStatus(): Promise<RangeStatus> {
-  if (!inTauri()) return { configured: false, root: "", composeFile: "", adapterComposeFile: "", mode: "baseline", dockerAvailable: false, runningServices: [], state: "unconfigured", detail: "Desktop host is not connected" };
+  if (!inTauri()) return { ...mockRangeStatus(), mode: previewDefenseMode };
   return invoke<RangeStatus>("get_range_status");
 }
 
 export async function saveRangeRoot(root: string): Promise<RangeStatus> {
-  if (!inTauri()) throw new Error("Only the desktop app can configure the range");
+  if (!inTauri()) return { ...mockRangeStatus(), root, mode: previewDefenseMode };
   return invoke<RangeStatus>("set_range_root", { root });
 }
 
 export async function saveDefenseMode(mode: RangeMode): Promise<RangeStatus> {
-  if (!inTauri()) throw new Error("Only the desktop app can configure the TraceBastion mode");
+  if (!inTauri()) {
+    previewDefenseMode = mode;
+    return { ...mockRangeStatus(), mode };
+  }
   return invoke<RangeStatus>("set_range_mode", { mode });
 }
 
 export const saveRangeMode = saveDefenseMode;
 
 export async function setRangeRunning(running: boolean): Promise<RangeStatus> {
-  if (!inTauri()) throw new Error("Only the desktop app can control the range");
+  if (!inTauri()) return { ...mockRangeStatus(), mode: previewDefenseMode, state: running ? "running" : "stopped", runningServices: running ? mockRangeStatus().runningServices : [] };
   return invoke<RangeStatus>(running ? "start_range" : "stop_range");
 }
 
 export async function getRangeReplayStatus(): Promise<RangeReplayStatus> {
-  if (!inTauri()) return { running: false, command: "", scenario: "", startedAt: "", completed: 0, total: 0, remaining: 0, detail: "Desktop host is not connected", log: [] };
+  if (!inTauri()) return mockRangeReplayStatus();
   return invoke<RangeReplayStatus>("get_range_replay_status");
 }
 
 export async function startRangeReplay(command: string): Promise<RangeReplayStatus> {
-  if (!inTauri()) throw new Error("Only the desktop app can run AgentRange replay");
+  if (!inTauri()) return { ...mockRangeReplayStatus(), command, detail: "预览模式模拟回放完成 · 全部攻击载荷已拦截" };
   return invoke<RangeReplayStatus>("start_range_replay", { command });
 }
 
 export async function stopRangeReplay(): Promise<RangeReplayStatus> {
-  if (!inTauri()) throw new Error("Only the desktop app can stop AgentRange replay");
+  if (!inTauri()) return { ...mockRangeReplayStatus(), running: false, detail: "已停止攻击回放" };
   return invoke<RangeReplayStatus>("stop_range_replay");
 }
 

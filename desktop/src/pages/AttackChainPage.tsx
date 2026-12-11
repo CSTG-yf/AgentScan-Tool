@@ -7,6 +7,7 @@ import { formatTimestamp } from "../app/display";
 import { chooseExportDirectory, collectAllPages, exportFileToDirectory, exportTablePdf } from "../app/reportExport";
 import type { AttackChain, AttackChainAgentTypeSummary, AttackChainDetail, AttackChainListQuery, AttackChainSnapshot, GatewayAuditSnapshot, RangeMode, RuntimeSecurityAgent } from "../types";
 import { attackChainDetailTabs } from "./AttackChainDetailContent";
+import { AttackChainAnalyticsCharts } from "../components/CyberCharts";
 
 const { Text, Title } = Typography;
 
@@ -170,25 +171,24 @@ export function AttackChainPage({ snapshot }: Props) {
   const statusOptions = [...new Set(["active", "contained", ...types.flatMap(type => Object.keys(type.statusCounts))])];
 
   return <ConfigProvider theme={{
-    inherit: false,
-    algorithm: theme.defaultAlgorithm,
+    algorithm: theme.darkAlgorithm,
     token: {
-      colorPrimary: "#1677ff",
-      colorBgContainer: "#ffffff",
-      colorBgElevated: "#ffffff",
-      colorText: "#1f2937",
-      colorTextSecondary: "#4b5563",
-      colorTextPlaceholder: "#6b7280",
-      colorBorder: "#d1d5db",
-      borderRadius: 6,
+      colorPrimary: "#2ef2c4",
+      colorBgContainer: "#0a172b",
+      colorBgElevated: "#0e1f38",
+      colorText: "#eaf4ff",
+      colorTextSecondary: "#8aa5c4",
+      colorTextPlaceholder: "#5a7696",
+      colorBorder: "rgba(56, 189, 248, 0.22)",
+      borderRadius: 10,
     },
     components: {
-      Select: { optionActiveBg: "#f3f4f6", optionSelectedBg: "#e8f1ff", optionSelectedColor: "#1f2937" },
+      Select: { optionActiveBg: "rgba(56, 189, 248, 0.14)", optionSelectedBg: "rgba(46, 242, 196, 0.16)", optionSelectedColor: "#2ef2c4" },
     },
   }}>
     <div className="chain-page-workbench">
       <div className="chain-page-workbench-heading">
-        <div><Text type="secondary">RUNTIME ATTACK CHAINS</Text><Title level={2}>攻击链</Title><Text type="secondary">按 Agent、类型与风险调查链路及关联证据</Text></div>
+        <div><Text className="eyebrow">RUNTIME ATTACK CHAINS</Text><Title level={2}>攻击链溯源与遏制</Title><Text type="secondary">按 Agent、类型与风险调查多跳攻击链路及关联证据</Text></div>
         <Space wrap>
           <Button icon={<DownloadOutlined />} loading={exportBusy} disabled={!total} onClick={() => void exportFiltered()}>导出攻击链检测报告</Button>
           <Button loading={jobBusy} onClick={() => void rebuild()}>重建攻击链</Button>
@@ -200,6 +200,7 @@ export function AttackChainPage({ snapshot }: Props) {
       <div className="chain-page-workbench-metrics">{[
         ["覆盖 Agent", totals.covered], ["攻击链总数", totals.chains], ["活跃攻击链", totals.active], ["高危及以上", totals.high],
       ].map(([label, value], index) => <Card key={label} className={`chain-page-workbench-metric metric-${index}`}><Text type="secondary">{label}</Text><strong>{summaryReady ? value : "—"}</strong><Text type="secondary">当前筛选完整统计</Text></Card>)}</div>
+      <AttackChainAnalyticsCharts chains={rows} />
       <div className="chain-page-workbench-columns">
         <Card title="Agents" className="runtime-instance-list">
           <Input aria-label="搜索 Agent 实例" prefix={<SearchOutlined />} placeholder="搜索实例" value={search} onChange={event => setSearch(event.target.value)} />
@@ -245,7 +246,7 @@ export function AttackChainPage({ snapshot }: Props) {
           </Card>
         </div>
       </div>
-      <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm, token: { colorBgElevated: "#ffffff", colorBgContainer: "#ffffff", colorText: "#14213a", colorTextSecondary: "#667085", colorBorder: "#e7ebf3" } }}>
+      <ConfigProvider theme={{ algorithm: theme.darkAlgorithm, token: { colorBgElevated: "#0e1f38", colorBgContainer: "#0a172b", colorText: "#eaf4ff", colorTextSecondary: "#8aa5c4", colorBorder: "rgba(56,189,248,0.18)" } }}>
         <Drawer rootClassName="chain-page-workbench-drawer" width="min(720px, 96vw)" open={!!selectedId} title={detail?.detections?.[0]?.title ? String(detail.detections[0].title) : "攻击链详情"} onClose={() => { detailGeneration.current++; setSelectedId(undefined); }} loading={detailBusy}
           footer={<Space wrap><Button icon={<ReloadOutlined />} onClick={() => selectedId && void openDetail(selectedId, true)}>刷新详情</Button><Button disabled={!detail} loading={detailExportBusy} icon={<DownloadOutlined />} onClick={() => void exportDetail()}>导出详情</Button></Space>}>
           {detailError && <Alert type="error" showIcon title={detailError} />}

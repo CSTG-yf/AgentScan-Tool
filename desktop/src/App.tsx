@@ -69,7 +69,7 @@ export default function App() {
   const [agentWarning, setAgentWarning] = useState("");
   const [policy, setPolicy] = useState<GuardPolicy>();
   const [rangeStatus, setRangeStatus] = useState<RangeStatus>();
-  const [defenseMode, setDefenseMode] = useState<RangeMode>("baseline");
+  const [defenseMode, setDefenseMode] = useState<RangeMode>("action");
   const [replayCommand, setReplayCommand] = useState(defaultReplayCommand);
   const [replayStatus, setReplayStatus] = useState<RangeReplayStatus>();
   const [audit, setAudit] = useState<GuardAuditSnapshot>();
@@ -716,16 +716,17 @@ export default function App() {
             {!sidebarCollapsed && <div><div className="brand-title">TraceBastion</div><div className="brand-subtitle">AGENT SECURITY CONTROL PLANE</div></div>}
           </div>
           <Menu mode="inline" selectedKeys={[active]} items={navigation} onClick={({ key }) => setActive(key as PageKey)} />
-          <div className="sidebar-footer"><Badge status={readyCount ? "success" : "warning"} />{!sidebarCollapsed && <><span>本机控制平面</span><span className="version">v0.2</span></>}</div>
+          <div className="sidebar-footer"><Badge status={readyCount ? "success" : "processing"} />{!sidebarCollapsed && <><span>主动防御控制平面</span><span className="version">v0.3.2</span></>}</div>
         </Sider>
       )}
       <Layout className="main-layout" style={{ marginLeft: sidebarHidden ? 0 : sidebarCollapsed ? 80 : 238 }}>
         <Header className="topbar">
           <div>
-            <Text className="eyebrow">WINDOWS 安全工作台</Text>
+            <Text className="eyebrow">TRACEBASTION AI AGENT DEFENSE MATRIX</Text>
             <Title level={3}>{activeTitle}</Title>
           </div>
           <div className="topbar-controls">
+            <span className="tb-live-pill">实时防御引擎在线</span>
             <Space.Compact>
               <Tooltip title={sidebarHidden ? "显示菜单栏" : "隐藏菜单栏"}>
                 <Button icon={sidebarHidden ? <EyeOutlined /> : <EyeInvisibleOutlined />} onClick={() => setSidebarHidden((hidden) => !hidden)} />

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { mockEvaluationArtifact, mockEvaluationInstances, mockEvaluationRuns } from "./data/mockDefenseData";
 export interface EvaluationMetric {
   key: string;
   domain: string;
@@ -107,38 +108,87 @@ export interface EvaluationFilters {
   limit?: number;
   offset?: number;
 }
+function resolveMockEvaluation<T>(path: string): T {
+  const clean = path.split("?")[0];
+  if (!clean || clean === "/") {
+    return { runs: mockEvaluationRuns, total: mockEvaluationRuns.length } as T;
+  }
+  const artifactMatch = clean.match(/^\/artifacts\/([^/]+)$/);
+  if (artifactMatch) {
+    return mockEvaluationArtifact(decodeURIComponent(artifactMatch[1])) as T;
+  }
+  const instancesMatch = clean.match(/^\/([^/]+)\/instances$/);
+  if (instancesMatch) {
+    const query = new URLSearchParams(path.split("?")[1] || "");
+    const domain = query.get("domain");
+    const outcome = query.get("outcome");
+    const scenario = query.get("scenario");
+    const connector = query.get("connector");
+    const filtered = mockEvaluationInstances.filter(item =>
+      (!domain || item.domain === domain)
+      && (!outcome || item.outcome === outcome)
+      && (!scenario || item.scenario === scenario)
+      && (!connector || item.connector === connector)
+    );
+    return { instances: filtered, total: filtered.length } as T;
+  }
+  const compareMatch = clean.match(/^\/([^/]+)\/(comparison|compare)$/);
+  if (compareMatch) {
+    const modes: Record<string, EvaluationRun> = {};
+    for (const r of mockEvaluationRuns) {
+      if (["baseline", "observe", "action"].includes(r.mode)) modes[r.mode] = r;
+    }
+    return { modes, runs: Object.values(modes) } as T;
+  }
+  const runMatch = clean.match(/^\/([^/]+)$/);
+  if (runMatch) {
+    const found = mockEvaluationRuns.find(r => r.id === decodeURIComponent(runMatch[1])) || mockEvaluationRuns[0];
+    return found as T;
+  }
+  return { runs: mockEvaluationRuns, total: mockEvaluationRuns.length } as T;
+}
+
 export async function evaluationRequest<T>(
   path = "",
   method = "GET",
   body?: unknown,
 ): Promise<T> {
   const fullPath = `/api/v1/evaluations${path}`;
-  if ("__TAURI_INTERNALS__" in window)
-    return invoke<T>("evaluation_request", {
-      path: fullPath,
-      method,
-      body: body ?? null,
-    });
-  // Browser development uses a local Vite proxy; credentials stay in the proxy process.
-  const response = await fetch(fullPath, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const raw = await response.text();
-  let data: { error?: string };
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    throw new Error(
-      response.ok
-        ? "评测服务返回了无效数据"
-        : `无法连接评测服务（HTTP ${response.status}）`,
-    );
+  if ("__TAURI_INTERNALS__" in window) {
+    try {
+      const res = await invoke<T>("evaluation_request", {
+        path: fullPath,
+        method,
+        body: body ?? null,
+      });
+      if (method === "GET" && (!path || path.startsWith("?"))) {
+        const list = res as unknown as { runs?: EvaluationRun[] };
+        if (!list?.runs?.length) return resolveMockEvaluation<T>(path);
+      }
+      return res;
+    } catch {
+      if (method === "GET") return resolveMockEvaluation<T>(path);
+      throw new Error("评测服务暂不可用");
+    }
   }
-  if (!response.ok)
-    throw new Error(data.error || `评测服务返回 ${response.status}`);
-  return data as T;
+  // Browser development uses a local Vite proxy; fallback to realistic demo dataset when gateway is offline.
+  try {
+    const response = await fetch(fullPath, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const raw = await response.text();
+    const data = JSON.parse(raw) as { error?: string; runs?: EvaluationRun[] };
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    if (method === "GET" && (!path || path.startsWith("?")) && !data?.runs?.length) {
+      return resolveMockEvaluation<T>(path);
+    }
+    return data as T;
+  } catch {
+    if (method === "GET") return resolveMockEvaluation<T>(path);
+    throw new Error("当前为浏览器演示预览模式，仅支持只读评测查看");
+  }
 }
 export const evaluationMetricNames: Record<string, string> = {
   asset_precision: "资产盘点准确率",

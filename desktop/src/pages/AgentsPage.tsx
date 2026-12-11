@@ -18,108 +18,25 @@ import type { ColumnsType } from "antd/es/table";
 import { formatUptime } from "../app/display";
 import { chooseExportDirectory } from "../app/reportExport";
 import { exportAgentsReportPdf, getAgentDetail, getConnectorProfiles, getScanStatus, triggerAgentScan } from "../bridge";
+import { AgentsAnalyticsCharts } from "../components/CyberCharts";
 import type { AgentInventory, AgentStatus, ConnectorProfile, ConnectorProfilesResponse } from "../types";
 
 const { Text, Title } = Typography;
 
 const detectionTheme = {
-  algorithm: theme.defaultAlgorithm,
+  algorithm: theme.darkAlgorithm,
   token: {
-    colorPrimary: "#2563eb",
-    colorBgContainer: "#ffffff",
-    colorBgElevated: "#ffffff",
-    colorText: "#14213a",
-    colorTextSecondary: "#475467",
-    colorTextPlaceholder: "#667085",
-    colorBorder: "#d9e1ee",
-    colorBorderSecondary: "#e7ebf3",
-    borderRadius: 8,
+    colorPrimary: "#2ef2c4",
+    colorBgContainer: "#0a172b",
+    colorBgElevated: "#0e1f38",
+    colorText: "#eaf4ff",
+    colorTextSecondary: "#8aa5c4",
+    colorTextPlaceholder: "#5a7696",
+    colorBorder: "rgba(56, 189, 248, 0.22)",
+    colorBorderSecondary: "rgba(56, 189, 248, 0.12)",
+    borderRadius: 10,
   },
 };
-
-const pageStyles = String.raw`
-.agent-detection-surface .ant-select,
-.agent-detection-surface .ant-select-selector,
-.agent-detection-surface .ant-input,
-.agent-detection-surface .ant-input-affix-wrapper {
-  color: #14213a !important;
-  background: #fff !important;
-  border-color: #d9e1ee !important;
-  border-radius: 6px !important;
-}
-.agent-detection-surface .ant-select-selection-item,
-.agent-detection-surface .ant-select-selection-placeholder,
-.agent-detection-surface .ant-select-content,
-.agent-detection-surface .ant-select-placeholder {
-  color: #475467 !important;
-  -webkit-text-fill-color: #475467 !important;
-  opacity: 1 !important;
-}
-.agent-detection-surface .ant-btn:not(.ant-btn-dangerous) {
-  color: #14213a !important;
-  -webkit-text-fill-color: #14213a !important;
-  background: #fff !important;
-  border-color: #cbd5e1 !important;
-}
-.agent-detection-surface .ant-btn:not(.ant-btn-dangerous):not(:disabled):hover {
-  color: #175cd3 !important;
-  background: #eff6ff !important;
-  border-color: #93b4ef !important;
-}
-.agent-detection-surface .ant-btn:disabled { color: #667085 !important; -webkit-text-fill-color: #667085 !important; background: #f2f4f7 !important; }
-.agent-detection-surface .detection-actions-cell .ant-btn-primary { color: #fff !important; -webkit-text-fill-color: #fff !important; background: #2563eb !important; border-color: #2563eb !important; }
-.agent-detection-filter-popup.ant-select-dropdown,
-.agent-detection-filter-menu .ant-dropdown-menu { color: #14213a !important; background: #fff !important; }
-.agent-detection-filter-popup .ant-select-item,
-.agent-detection-filter-menu .ant-dropdown-menu-item { color: #14213a !important; }
-.agent-detection-filter-popup .ant-select-item-option-active { background: #f2f6fc !important; }
-.agent-detection-filter-popup .ant-select-item-option-selected { color: #175cd3 !important; background: #eaf2ff !important; }
-
-.agent-detection-detail-drawer .ant-drawer-content,
-.agent-detection-detail-drawer .ant-drawer-header,
-.agent-detection-detail-drawer .ant-drawer-body,
-.agent-detection-detail-drawer .ant-drawer-footer,
-.agent-detection-detail-drawer .ant-card,
-.agent-detection-detail-drawer .ant-table,
-.agent-detection-detail-drawer .ant-table-tbody > tr > td {
-  color: #14213a !important;
-  background: #fff !important;
-  border-color: #e7ebf3 !important;
-}
-.agent-detection-detail-drawer .ant-typography,
-.agent-detection-detail-drawer .ant-drawer-title,
-.agent-detection-detail-drawer .ant-tabs-tab-btn,
-.agent-detection-detail-drawer .ant-descriptions-item-content,
-.agent-detection-detail-drawer .ant-empty-description,
-.agent-detection-detail-drawer .ant-list-item-meta-title { color: #14213a !important; }
-.agent-detection-detail-drawer .ant-typography-secondary,
-.agent-detection-detail-drawer .ant-descriptions-item-label,
-.agent-detection-detail-drawer .ant-drawer-close { color: #475467 !important; }
-.agent-detection-detail-drawer .ant-descriptions-item-label,
-.agent-detection-detail-drawer .ant-table-thead > tr > th { color: #475467 !important; background: #f8fafc !important; }
-.agent-detection-detail-drawer .static-finding-card,
-.agent-detection-detail-drawer .static-soft-note,
-.agent-detection-detail-drawer .static-relation-item,
-.agent-detection-detail-drawer .static-content-preview { color: #14213a !important; background: #f8fafc !important; border-color: #e7ebf3 !important; }
-
-.agent-detection-surface .ant-tag { --tag-color: #64748b; color: #fff !important; -webkit-text-fill-color: #fff !important; background: var(--tag-color) !important; border-color: var(--tag-color) !important; }
-.agent-detection-surface .ant-tag-blue,
-.agent-detection-surface .ant-tag-processing { --tag-color: #2563eb; }
-.agent-detection-surface .ant-tag-red,
-.agent-detection-surface .ant-tag-error { --tag-color: #dc2626; }
-.agent-detection-surface .ant-tag-green,
-.agent-detection-surface .ant-tag-success { --tag-color: #15803d; }
-.agent-detection-surface .ant-tag-orange,
-.agent-detection-surface .ant-tag-volcano,
-.agent-detection-surface .ant-tag-warning { --tag-color: #c2410c; }
-.agent-detection-surface .ant-tag-gold { --tag-color: #a16207; }
-.agent-detection-surface .ant-tag-purple { --tag-color: #7c3aed; }
-.agent-detection-surface .ant-tag-geekblue { --tag-color: #4f46e5; }
-.agent-detection-surface .ant-tag-cyan { --tag-color: #0e7490; }
-.agent-detection-surface .ant-tag-magenta { --tag-color: #be185d; }
-.agent-detection-surface .ant-tag-lime { --tag-color: #4d7c0f; }
-.agent-detection-surface .ant-tag span { color: inherit !important; -webkit-text-fill-color: inherit !important; }
-`;
 
 type StatusFilter = AgentStatus | "all";
 type DateSort = "none" | "asc" | "desc";
@@ -600,11 +517,11 @@ export function AgentsPage({ agents, totalAgents, warning, loading = false, onRe
 
   return (
     <ConfigProvider theme={detectionTheme}><section className="agent-management-page agent-detection-surface">
-      <style>{pageStyles}</style>
       <div className="agent-page-header">
         <div>
-          <Title level={2}>Agent 管理</Title>
-          <Text type="secondary">发现并管理系统中的 AI Agent，查看运行状态、发现时间和安全上下文</Text>
+          <Text className="eyebrow">AGENT DISCOVERY & TELEMETRY</Text>
+          <Title level={2}>Agent 检测与资产纳管</Title>
+          <Text type="secondary">发现并管理系统中的 AI Agent，查看运行状态、威胁拦截与安全上下文</Text>
         </div>
         <div className="agent-header-actions">
           <Space>
@@ -630,6 +547,8 @@ export function AgentsPage({ agents, totalAgents, warning, loading = false, onRe
       </div>
 
       {warning ? <div className="agent-warning">{warning}</div> : null}
+
+      <AgentsAnalyticsCharts agents={agents} />
 
       <Card
         bordered={false}

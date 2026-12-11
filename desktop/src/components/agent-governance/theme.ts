@@ -1,7 +1,17 @@
 import { theme, type ThemeConfig } from "antd";
 
-// 只负责启用组件库浅色算法；治理页面的视觉样式统一在 governance.css。
 export const governanceTheme: ThemeConfig = {
-  inherit: false,
-  algorithm: theme.defaultAlgorithm,
+  algorithm: theme.darkAlgorithm,
+  token: {
+    colorPrimary: "#2ef2c4",
+    colorInfo: "#38bdf8",
+    colorBgBase: "#050d1a",
+    colorBgContainer: "#0a172b",
+    colorBgElevated: "#0e1f38",
+    colorText: "#eaf4ff",
+    colorTextSecondary: "#8aa5c4",
+    colorBorder: "rgba(56, 189, 248, 0.22)",
+    colorBorderSecondary: "rgba(56, 189, 248, 0.12)",
+    borderRadius: 10,
+  },
 };

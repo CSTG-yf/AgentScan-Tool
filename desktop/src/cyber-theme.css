@@ -1,0 +1,1340 @@
+/* ==========================================================================
+   TraceBastion Cyber Defense Command Plane Theme (SOC / Dark Sci-Fi UI)
+   Unified dark glassmorphic HUD language across all defense modules.
+   ========================================================================== */
+
+:root {
+  --tb-bg: #040b16;
+  --tb-bg-2: #071324;
+  --tb-panel: rgba(9, 22, 41, 0.88);
+  --tb-panel-strong: rgba(12, 28, 52, 0.94);
+  --tb-surface: rgba(15, 34, 62, 0.65);
+  --tb-border: rgba(56, 189, 248, 0.18);
+  --tb-border-strong: rgba(46, 242, 196, 0.38);
+  --tb-cyan: #00e5ff;
+  --tb-teal: #2ef2c4;
+  --tb-blue: #3b82f6;
+  --tb-indigo: #818cf8;
+  --tb-red: #ff4d6a;
+  --tb-amber: #ffb020;
+  --tb-green: #22d399;
+  --tb-ink: #eaf4ff;
+  --tb-ink-2: #a9c1dc;
+  --tb-muted: #6f8cad;
+}
+
+html,
+body,
+#root {
+  background: var(--tb-bg) !important;
+  color: var(--tb-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle tactical grid + ambient aurora on main workspace */
+.app-shell,
+.main-layout {
+  background:
+    radial-gradient(ellipse 68% 45% at 18% 0%, rgba(0, 229, 255, 0.085), transparent 62%),
+    radial-gradient(ellipse 52% 40% at 88% 8%, rgba(46, 242, 196, 0.075), transparent 58%),
+    radial-gradient(ellipse 40% 35% at 50% 100%, rgba(59, 130, 246, 0.07), transparent 65%),
+    linear-gradient(rgba(56, 189, 248, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.032) 1px, transparent 1px),
+    var(--tb-bg) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 34px 34px, 34px 34px, 100% 100% !important;
+}
+
+.content {
+  background: transparent !important;
+  padding: 22px 26px 40px !important;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(5, 14, 28, 0.7);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(46, 242, 196, 0.5);
+}
+
+/* ==========================================================================
+   Sidebar & Topbar (Command Shell)
+   ========================================================================== */
+.sidebar {
+  background:
+    linear-gradient(180deg, rgba(6, 17, 34, 0.98) 0%, rgba(4, 11, 23, 0.99) 100%) !important;
+  border-right: 1px solid rgba(56, 189, 248, 0.16) !important;
+  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.45);
+}
+
+.brand {
+  height: 78px !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.14) !important;
+  background: linear-gradient(90deg, rgba(46, 242, 196, 0.06), transparent) !important;
+}
+
+.brand-mark {
+  width: 40px !important;
+  height: 40px !important;
+  color: #04111f !important;
+  background: linear-gradient(135deg, #2ef2c4 0%, #00d2ff 100%) !important;
+  box-shadow: 0 0 22px rgba(46, 242, 196, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+}
+
+.brand-title {
+  color: #f0f9ff !important;
+  letter-spacing: 0.5px;
+  text-shadow: 0 0 16px rgba(46, 242, 196, 0.28);
+}
+
+.brand-subtitle {
+  color: #38bdf8 !important;
+  opacity: 0.85;
+}
+
+.sidebar .ant-menu-item {
+  height: 40px !important;
+  border-radius: 8px !important;
+  margin: 3px 0 !important;
+  color: #8aa5c4 !important;
+  transition: all 0.18s ease !important;
+}
+
+.sidebar .ant-menu-item:hover {
+  color: #eaf4ff !important;
+  background: rgba(56, 189, 248, 0.09) !important;
+}
+
+.sidebar .ant-menu-item-selected {
+  color: #2ef2c4 !important;
+  background: linear-gradient(90deg, rgba(46, 242, 196, 0.18), rgba(56, 189, 248, 0.04)) !important;
+  box-shadow: inset 3px 0 0 #2ef2c4, 0 0 18px rgba(46, 242, 196, 0.10) !important;
+  font-weight: 650;
+}
+
+.sidebar-footer {
+  border: 1px solid rgba(46, 242, 196, 0.22) !important;
+  background: rgba(10, 26, 48, 0.72) !important;
+  color: #9ec0de !important;
+}
+
+.sidebar-footer .version {
+  color: #2ef2c4;
+}
+
+.topbar {
+  height: 76px !important;
+  line-height: 1.25 !important;
+  padding: 0 24px !important;
+  gap: 16px !important;
+  background: rgba(6, 16, 32, 0.90) !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16) !important;
+  backdrop-filter: blur(18px) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+.topbar > div:first-child {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.topbar h3 {
+  margin: 0 !important;
+  font-size: 20px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+}
+
+.topbar h3,
+.topbar .ant-typography {
+  color: #eaf4ff !important;
+}
+
+.topbar-controls {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none !important;
+}
+
+.topbar .eyebrow,
+.content .eyebrow {
+  color: #2ef2c4 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 1.8px !important;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.global-mode {
+  background: rgba(7, 19, 38, 0.92) !important;
+  border: 1px solid rgba(56, 189, 248, 0.22) !important;
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.1);
+  padding: 5px 10px !important;
+  gap: 8px !important;
+  flex-shrink: 0;
+}
+
+.global-mode-label {
+  color: #8aa5c4 !important;
+  white-space: nowrap;
+}
+
+.global-mode-detail {
+  color: #7ea0c2 !important;
+  max-width: 190px !important;
+  width: auto !important;
+}
+
+@media (max-width: 1560px) {
+  .global-mode-detail {
+    display: none !important;
+  }
+}
+
+.topbar .ant-btn {
+  background: rgba(12, 28, 52, 0.85) !important;
+  border-color: rgba(56, 189, 248, 0.26) !important;
+  color: #d7ebff !important;
+  flex-shrink: 0;
+}
+.topbar .ant-btn:hover {
+  border-color: #2ef2c4 !important;
+  color: #2ef2c4 !important;
+  box-shadow: 0 0 14px rgba(46, 242, 196, 0.22);
+}
+
+/* Live pulse dot */
+@keyframes tbPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(46, 242, 196, 0.55); opacity: 1; }
+  50% { box-shadow: 0 0 0 6px rgba(46, 242, 196, 0); opacity: 0.85; }
+}
+@keyframes tbPulseRed {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 106, 0.55); }
+  50% { box-shadow: 0 0 0 7px rgba(255, 77, 106, 0); }
+}
+
+.tb-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 242, 196, 0.34);
+  background: rgba(46, 242, 196, 0.08);
+  color: #2ef2c4;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+.tb-live-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2ef2c4;
+  animation: tbPulse 2s infinite;
+}
+
+/* ==========================================================================
+   Global Dark Sci-Fi Overrides (Replaces legacy white-card hacks everywhere)
+   ========================================================================== */
+.content,
+.workspace-page,
+.agent-management-page,
+.event-inventory-page,
+.chain-page-workbench,
+.event-page-workbench,
+.governance-page,
+.system-settings-page,
+.evaluation-page,
+.range-page,
+.static-assets-page {
+  color: var(--tb-ink) !important;
+  background: transparent !important;
+}
+
+.content .ant-typography,
+.content .ant-card,
+.content .ant-table,
+.content .ant-descriptions,
+.content .ant-statistic,
+.content .ant-empty-description,
+.content .ant-list-item-meta-title,
+.agent-management-page .ant-typography,
+.agent-management-page .ant-table,
+.settings-page .ant-card .ant-typography,
+.settings-page .ant-badge-status-text {
+  color: var(--tb-ink) !important;
+}
+
+.content h1.ant-typography,
+.content h2.ant-typography,
+.content h3.ant-typography,
+.content h4.ant-typography,
+.content h5.ant-typography,
+.content .ant-card-head-title,
+.content strong,
+.agent-page-header h2,
+.workspace-page .section-heading h2,
+.event-inventory-heading h2,
+.event-context h3,
+.chain-page-workbench .ant-card-head-title,
+.event-page-workbench .ant-card-head-title {
+  color: #f0f9ff !important;
+}
+
+.content .ant-typography-secondary,
+.content .ant-card-meta-description,
+.content .mono,
+.chain-time,
+.event-card-meta,
+.static-card-meta,
+.static-agent-source,
+.static-agent-meta,
+.static-agent-path,
+.static-location,
+.event-breakdown-item em,
+.event-agent-row .ant-typography-secondary,
+.chain-node-time,
+.chain-node-kind,
+.agent-management-page .ant-typography-secondary,
+.agent-path,
+.agent-side-path,
+.settings-page .ant-card .ant-typography-secondary {
+  color: var(--tb-ink-2) !important;
+}
+
+/* Unified HUD glass card across ALL pages */
+.content .ant-card,
+.content > section > .ant-card,
+.content .workspace-info-card,
+.content .workspace-form-card,
+.content .workspace-table-card,
+.overview-panel,
+.overview-metric,
+.hero-card,
+.signal-card,
+.component-card,
+.policy-summary,
+.placeholder,
+.static-metric-card,
+.static-agent-card,
+.event-metric-card,
+.event-agent-card,
+.event-side-panel,
+.event-filter-card,
+.event-timeline-card,
+.event-table-card,
+.range-hero,
+.range-control-card,
+.range-attack-card,
+.range-replay-card,
+.chain-control-card,
+.chain-timeline-card,
+.chain-detail-card,
+.chain-live-audit,
+.settings-grid .ant-card,
+.service-summary-card,
+.managed-service-card,
+.service-preferences-card,
+.capability-placeholder,
+.static-assets-page .static-metric-card,
+.static-agent-panel,
+.static-resource-panel > .static-agent-context,
+.static-table-card,
+.agent-stat-card,
+.agent-table-card,
+.agent-list-panel,
+.event-summary-card,
+.event-agent-panel,
+.event-inventory-main > .ant-card,
+.chain-page-workbench .ant-card,
+.event-page-workbench .ant-card,
+.evaluation-page .ant-card,
+.governance-page .ant-tabs-content-holder,
+.settings-navigation {
+  border: 1px solid var(--tb-border) !important;
+  border-radius: 12px !important;
+  background: linear-gradient(155deg, rgba(11, 25, 47, 0.90) 0%, rgba(7, 16, 32, 0.94) 100%) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(125, 211, 252, 0.12) !important;
+  backdrop-filter: blur(12px);
+}
+
+.content .ant-card-head,
+.chain-page-workbench .ant-card-head,
+.event-page-workbench .ant-card-head,
+.content .workspace-table-card .ant-card-head {
+  border-bottom: 1px solid rgba(56, 189, 248, 0.14) !important;
+  background: rgba(12, 29, 55, 0.45) !important;
+}
+
+.content .ant-card-body {
+  color: var(--tb-ink) !important;
+}
+
+/* Unified Dark Tables */
+.content .ant-table,
+.content .ant-table-wrapper,
+.content .ant-table-container,
+.content .workspace-table-card .ant-table-wrapper,
+.content .workspace-table-card .ant-spin-nested-loading,
+.content .workspace-table-card .ant-spin-container,
+.content .workspace-table-card .ant-table,
+.content .workspace-table-card .ant-table-container,
+.agent-management-page .ant-table-wrapper,
+.agent-management-page .ant-table,
+.event-inventory-page .ant-table,
+.evaluation-page .ant-table {
+  background: transparent !important;
+  color: var(--tb-ink) !important;
+}
+
+.content .ant-table-thead > tr > th,
+.content .ant-table-thead > tr > td,
+.content .workspace-table-card .ant-table-thead > tr > th,
+.agent-management-page .ant-table-thead > tr > th,
+.event-inventory-page .ant-table-thead > tr > th,
+.chain-page-workbench .ant-table-thead > tr > th,
+.event-page-workbench .ant-table-thead > tr > th,
+.evaluation-page .ant-table-thead > tr > th {
+  color: #8eb2d9 !important;
+  background: rgba(13, 30, 56, 0.92) !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16) !important;
+}
+
+.content .ant-table-tbody > tr > td,
+.content .workspace-table-card .ant-table-tbody > tr > td,
+.agent-management-page .ant-table-tbody > tr > td,
+.event-inventory-page .ant-table-tbody > tr > td,
+.chain-page-workbench .ant-table-tbody > tr > td,
+.event-page-workbench .ant-table-tbody > tr > td,
+.evaluation-page .ant-table-tbody > tr > td {
+  color: var(--tb-ink) !important;
+  background: rgba(8, 19, 36, 0.55) !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.09) !important;
+}
+
+.content .ant-table-tbody > tr:hover > td,
+.content .workspace-table-card .ant-table-tbody > tr:hover > td,
+.agent-management-page .ant-table-tbody > tr:hover > td,
+.event-inventory-page .ant-table-tbody > tr:hover > td,
+.chain-page-workbench .ant-table-tbody > tr:hover > td,
+.event-page-workbench .ant-table-tbody > tr:hover > td,
+.evaluation-page .ant-table-tbody > tr:hover > td {
+  background: rgba(56, 189, 248, 0.10) !important;
+}
+
+/* Solid opaque backgrounds for sticky left/right table columns so scrolled text never bleeds through */
+.content .ant-table-cell-fix-left,
+.content .ant-table-cell-fix-right,
+.content .workspace-table-card .ant-table-cell-fix-left,
+.content .workspace-table-card .ant-table-cell-fix-right {
+  background: #081529 !important;
+  z-index: 3 !important;
+}
+.content .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.content .ant-table-thead > tr > th.ant-table-cell-fix-right,
+.content .workspace-table-card .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.content .workspace-table-card .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  background: #0d1e38 !important;
+  z-index: 4 !important;
+}
+.content .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
+.content .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.content .workspace-table-card .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
+.content .workspace-table-card .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right {
+  background: #102647 !important;
+}
+
+/* Override legacy light empty static category cards */
+.static-type-card-empty:not(.static-type-card-active) {
+  background: rgba(8, 20, 38, 0.52) !important;
+  border-color: rgba(56, 189, 248, 0.12) !important;
+  opacity: 0.72 !important;
+}
+.static-type-card-empty:not(.static-type-card-active) strong,
+.static-type-card-empty:not(.static-type-card-active) em {
+  color: #6b88a8 !important;
+}
+
+.content .ant-table-placeholder > td,
+.content .workspace-table-card .ant-table-placeholder > td,
+.content .workspace-table-card .ant-pagination {
+  background: transparent !important;
+  color: var(--tb-ink-2) !important;
+}
+
+/* Unified Dark Inputs, Selects, DatePickers, Segmented */
+.content .ant-input,
+.content .ant-input-affix-wrapper,
+.content .ant-input-number,
+.content .ant-input-number-input,
+.content .ant-select,
+.content .ant-select-selector,
+.content .ant-picker,
+.content .ant-segmented,
+.static-detection-surface .ant-select,
+.static-detection-surface .ant-select-selector,
+.static-detection-surface .ant-input,
+.static-detection-surface .ant-input-affix-wrapper,
+.agent-detection-surface .ant-select,
+.agent-detection-surface .ant-select-selector,
+.agent-detection-surface .ant-input,
+.agent-detection-surface .ant-input-affix-wrapper,
+.event-inventory-page :is(.ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker),
+.events-workbench .event-page-workbench-filters :is(.ant-select, .ant-select-selector, .ant-input, .ant-input-affix-wrapper),
+.chain-page-workbench .standard-filter-bar :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-select-selector, .ant-picker),
+.standard-filter-bar :is(.ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker),
+.service-preferences-card .ant-select,
+.range-root-toolbar .ant-input,
+.agent-toolbar .ant-input-affix-wrapper,
+.agent-toolbar .ant-select-selector {
+  color: #eaf4ff !important;
+  -webkit-text-fill-color: #eaf4ff !important;
+  background: rgba(6, 17, 34, 0.92) !important;
+  border-color: rgba(56, 189, 248, 0.24) !important;
+}
+
+.content .ant-select-selection-item,
+.content .ant-select-content,
+.content .ant-select-content-value,
+.static-detection-surface .ant-select-selection-item,
+.static-detection-surface .ant-select-content,
+.agent-detection-surface .ant-select-selection-item,
+.agent-detection-surface .ant-select-content,
+.events-workbench .event-page-workbench-filters .ant-select-content,
+.service-preferences-card .ant-select-content,
+.service-preferences-card .ant-select-content-value {
+  color: #eaf4ff !important;
+  -webkit-text-fill-color: #eaf4ff !important;
+}
+
+.content .ant-input::placeholder,
+.content .ant-select-selection-placeholder,
+.content .ant-select-placeholder,
+.static-detection-surface .ant-select-placeholder,
+.agent-detection-surface .ant-select-placeholder,
+.events-workbench .event-page-workbench-filters .ant-select-placeholder {
+  color: #6783a3 !important;
+  -webkit-text-fill-color: #6783a3 !important;
+}
+
+.content .ant-select-arrow,
+.content .ant-select-suffix,
+.content .ant-picker-suffix,
+.content .ant-input-prefix,
+.service-preferences-card .ant-select-suffix {
+  color: #7ea0c2 !important;
+}
+
+/* Select Dropdowns & Popups */
+.ant-select-dropdown,
+.static-detection-filter-popup.ant-select-dropdown,
+.agent-detection-filter-popup.ant-select-dropdown,
+.event-page-workbench-popup.ant-select-dropdown,
+.governance-select-popup.ant-select-dropdown {
+  background: #0b1b33 !important;
+  border: 1px solid rgba(56, 189, 248, 0.25) !important;
+  color: #eaf4ff !important;
+}
+.ant-select-dropdown .ant-select-item,
+.static-detection-filter-popup .ant-select-item,
+.agent-detection-filter-popup .ant-select-item,
+.event-page-workbench-popup .ant-select-item {
+  color: #d7e9fc !important;
+}
+.ant-select-dropdown .ant-select-item-option-active,
+.static-detection-filter-popup .ant-select-item-option-active,
+.agent-detection-filter-popup .ant-select-item-option-active,
+.event-page-workbench-popup .ant-select-item-option-active {
+  background: rgba(56, 189, 248, 0.14) !important;
+}
+.ant-select-dropdown .ant-select-item-option-selected,
+.static-detection-filter-popup .ant-select-item-option-selected,
+.agent-detection-filter-popup .ant-select-item-option-selected,
+.event-page-workbench-popup .ant-select-item-option-selected {
+  background: rgba(46, 242, 196, 0.16) !important;
+  color: #2ef2c4 !important;
+}
+
+/* Unified Dark Buttons */
+.content .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link),
+.static-detection-surface .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link),
+.agent-detection-surface .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link),
+.range-page .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link),
+.chain-page-workbench .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link),
+.event-page-workbench .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link),
+.standard-filter-bar .ant-btn:not(.ant-btn-primary),
+.event-inventory-page .ant-btn:not(.ant-btn-primary):not(.ant-btn-link),
+.settings-page .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+  color: #cfe6ff !important;
+  -webkit-text-fill-color: #cfe6ff !important;
+  background: rgba(12, 29, 55, 0.85) !important;
+  border-color: rgba(56, 189, 248, 0.28) !important;
+}
+
+.content .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):hover,
+.static-detection-surface .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):not(:disabled):hover,
+.agent-detection-surface .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-link):not(:disabled):hover,
+.range-page .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(:disabled):hover {
+  color: #2ef2c4 !important;
+  -webkit-text-fill-color: #2ef2c4 !important;
+  border-color: rgba(46, 242, 196, 0.55) !important;
+  background: rgba(46, 242, 196, 0.10) !important;
+}
+
+.content .ant-btn-primary:not(:disabled):not(.ant-btn-dangerous),
+.range-page .ant-btn-primary:not(:disabled):not(.ant-btn-dangerous),
+.chain-page-workbench .ant-btn-primary:not(:disabled),
+.event-page-workbench .ant-btn-primary:not(:disabled) {
+  color: #041320 !important;
+  -webkit-text-fill-color: #041320 !important;
+  background: linear-gradient(135deg, #2ef2c4 0%, #22b8ff 100%) !important;
+  border-color: transparent !important;
+  font-weight: 700 !important;
+  box-shadow: 0 6px 20px rgba(46, 242, 196, 0.26) !important;
+}
+
+.content .ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):hover {
+  filter: brightness(1.08);
+  box-shadow: 0 8px 24px rgba(46, 242, 196, 0.4) !important;
+}
+
+.content .ant-btn-link {
+  color: #38bdf8 !important;
+  -webkit-text-fill-color: #38bdf8 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+.content .ant-btn-link:hover {
+  color: #2ef2c4 !important;
+  -webkit-text-fill-color: #2ef2c4 !important;
+}
+
+.content .ant-btn:disabled,
+.range-page .ant-btn:disabled {
+  color: #56708f !important;
+  -webkit-text-fill-color: #56708f !important;
+  background: rgba(10, 22, 42, 0.6) !important;
+  border-color: rgba(56, 189, 248, 0.12) !important;
+}
+
+/* Sub-blocks, list items, side selector items, pre blocks, drawers */
+.event-category-item,
+.event-breakdown-item,
+.event-agent-row,
+.range-attack-item,
+.range-attack-command,
+.range-progress-grid > div,
+.range-replay-log,
+.chain-mode-grid > div,
+.chain-time-strip > div,
+.chain-node,
+.scan-task-row,
+.static-interval-row,
+.static-agent-item,
+.static-type-card,
+.static-soft-note,
+.static-relation-item,
+.static-finding-card,
+.static-current-metrics > div,
+.runtime-type-cards button,
+.runtime-instance-list button,
+.event-agent-list button,
+.events-workbench .runtime-agent-metrics > div,
+.service-facts > div,
+.governance-agent-type-panel,
+.governance-summary-item,
+.agent-side-item,
+.benchmark-value,
+.evaluation-raw,
+.event-json,
+.runtime-chain-step,
+.runtime-response,
+.settings-navigation button {
+  color: #cfe6ff !important;
+  border-color: rgba(56, 189, 248, 0.16) !important;
+  background: rgba(8, 20, 38, 0.76) !important;
+}
+
+.static-agent-item:hover,
+.static-type-card:hover,
+.runtime-type-cards button:hover,
+.runtime-instance-list button:hover,
+.event-agent-list button:hover,
+.settings-navigation button:hover,
+.agent-side-item:hover {
+  border-color: rgba(56, 189, 248, 0.42) !important;
+  background: rgba(20, 48, 84, 0.58) !important;
+  color: #f0f9ff !important;
+}
+
+.static-agent-item-active,
+.static-type-card-active,
+.runtime-type-cards button.selected,
+.runtime-instance-list button.selected,
+.event-agent-list button.active,
+.settings-navigation button.active,
+.agent-side-item-active {
+  color: #2ef2c4 !important;
+  border-color: rgba(46, 242, 196, 0.55) !important;
+  background: rgba(46, 242, 196, 0.11) !important;
+  box-shadow: inset 3px 0 0 #2ef2c4 !important;
+}
+
+.static-type-card span,
+.static-agent-name,
+.range-attack-item strong,
+.range-progress-grid strong,
+.runtime-type-cards button strong,
+.runtime-instance-list button strong,
+.event-agent-list button strong,
+.agent-name,
+.agent-stat-card strong,
+.service-summary-card strong,
+.governance-agent-type-item strong {
+  color: #f0f9ff !important;
+}
+
+.event-agent-list button em,
+.event-agent-list button span,
+.runtime-type-cards button > span,
+.runtime-instance-list button span,
+.runtime-instance-list button code,
+.settings-navigation small {
+  color: #7ea0c2 !important;
+}
+
+/* Drawers unified dark */
+.ant-drawer-content,
+.ant-drawer-header,
+.ant-drawer-body,
+.ant-drawer-footer,
+.event-detail-drawer :is(.ant-drawer-content, .ant-drawer-header, .ant-drawer-body),
+.chain-page-workbench-drawer :is(.ant-drawer-content, .ant-drawer-header, .ant-drawer-body),
+.event-page-workbench-drawer :is(.ant-drawer-content, .ant-drawer-header, .ant-drawer-body),
+.static-detection-detail-drawer :is(.ant-drawer-content, .ant-drawer-header, .ant-drawer-body, .ant-drawer-footer, .ant-card, .ant-table, .ant-table-tbody > tr > td),
+.agent-detection-detail-drawer :is(.ant-drawer-content, .ant-drawer-header, .ant-drawer-body, .ant-drawer-footer, .ant-card, .ant-table, .ant-table-tbody > tr > td) {
+  background: #081529 !important;
+  color: #eaf4ff !important;
+  border-color: rgba(56, 189, 248, 0.16) !important;
+}
+.ant-drawer .ant-drawer-title,
+.ant-drawer .ant-descriptions-item-content,
+.ant-drawer .ant-typography,
+.ant-drawer .ant-tabs-tab-btn,
+.static-detection-detail-drawer :is(.ant-typography, .ant-drawer-title, .ant-tabs-tab-btn, .ant-descriptions-item-content),
+.agent-detection-detail-drawer :is(.ant-typography, .ant-drawer-title, .ant-tabs-tab-btn, .ant-descriptions-item-content),
+.event-detail-drawer :is(.ant-drawer-title, .ant-descriptions-item-content) {
+  color: #eaf4ff !important;
+}
+.ant-drawer .ant-descriptions-item-label,
+.static-detection-detail-drawer .ant-descriptions-item-label,
+.agent-detection-detail-drawer .ant-descriptions-item-label,
+.event-detail-drawer .ant-descriptions-item-label {
+  background: rgba(13, 30, 56, 0.88) !important;
+  color: #8eb2d9 !important;
+}
+
+/* Governance tabs dark */
+.governance-page .ant-tabs-tab-btn {
+  color: #8aa5c4 !important;
+}
+.governance-page .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #2ef2c4 !important;
+}
+.governance-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.governance-summary-item {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.16);
+}
+.governance-summary-item span {
+  display: block;
+  font-size: 12px;
+  color: #8aa5c4;
+}
+.governance-summary-item strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 24px;
+  color: #2ef2c4 !important;
+}
+
+/* Evaluation tags dark */
+.evaluation-page .ant-tag {
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: #b7d7f7 !important;
+  border-color: rgba(56, 189, 248, 0.25) !important;
+}
+.evaluation-page .ant-tag-success {
+  background: rgba(34, 211, 153, 0.14) !important;
+  color: #34e6aa !important;
+  border-color: rgba(34, 211, 153, 0.35) !important;
+}
+.evaluation-page .ant-tag-warning {
+  background: rgba(255, 176, 32, 0.14) !important;
+  color: #ffc554 !important;
+  border-color: rgba(255, 176, 32, 0.35) !important;
+}
+.evaluation-page .ant-tag-error {
+  background: rgba(255, 77, 106, 0.15) !important;
+  color: #ff6b83 !important;
+  border-color: rgba(255, 77, 106, 0.38) !important;
+}
+
+.settings-danger-zone {
+  border-color: rgba(255, 77, 106, 0.38) !important;
+  background: linear-gradient(155deg, rgba(48, 12, 24, 0.72), rgba(20, 8, 18, 0.88)) !important;
+}
+.settings-danger-zone .ant-card-head-title {
+  color: #ff6b83 !important;
+}
+
+/* ==========================================================================
+   NEW: Cyber Defense Command Center (Overview Homepage)
+   ========================================================================== */
+.cyber-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Top Hero Tactical Command Header */
+.cyber-command-banner {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(46, 242, 196, 0.28);
+  background:
+    radial-gradient(circle at 8% 50%, rgba(46, 242, 196, 0.14), transparent 44%),
+    radial-gradient(circle at 92% 20%, rgba(56, 189, 248, 0.16), transparent 46%),
+    linear-gradient(135deg, rgba(9, 25, 48, 0.96) 0%, rgba(6, 16, 32, 0.98) 100%);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(46, 242, 196, 0.25);
+}
+
+.cyber-command-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #2ef2c4, #00d2ff, transparent);
+  opacity: 0.85;
+}
+
+.cyber-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.cyber-shield-orb {
+  position: relative;
+  flex: 0 0 60px;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  font-size: 28px;
+  color: #2ef2c4;
+  background: radial-gradient(circle at 30% 30%, rgba(46, 242, 196, 0.26), rgba(10, 28, 52, 0.92));
+  border: 1px solid rgba(46, 242, 196, 0.48);
+  box-shadow: 0 0 28px rgba(46, 242, 196, 0.25);
+}
+
+.cyber-banner-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cyber-banner-title-row h2 {
+  margin: 0 !important;
+  font-size: 24px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.4px;
+  background: linear-gradient(90deg, #ffffff 0%, #99e9ff 60%, #2ef2c4 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.cyber-banner-sub {
+  margin-top: 6px;
+  color: #93b3d4;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.cyber-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* 6-Column Glowing KPI HUD Strip */
+.cyber-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cyber-kpi-card {
+  position: relative;
+  overflow: hidden;
+  padding: 15px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  background: linear-gradient(160deg, rgba(11, 26, 48, 0.92), rgba(6, 15, 30, 0.95));
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.cyber-kpi-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--kpi-accent, #2ef2c4);
+  box-shadow: 0 0 12px var(--kpi-accent, #2ef2c4);
+}
+
+.cyber-kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--kpi-accent, #2ef2c4);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 18px rgba(56, 189, 248, 0.12);
+}
+
+.cyber-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #8aa5c4;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cyber-kpi-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  color: var(--kpi-accent, #2ef2c4);
+  background: rgba(56, 189, 248, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+}
+
+.cyber-kpi-value {
+  margin: 10px 0 4px;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #f3faff;
+  letter-spacing: -0.5px;
+}
+
+.cyber-kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #7ea0c2;
+}
+
+.cyber-kpi-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--kpi-accent, #2ef2c4);
+  background: rgba(56, 189, 248, 0.10);
+}
+
+/* Big Chart Rows */
+.cyber-chart-row-1 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr);
+  gap: 16px;
+}
+
+.cyber-chart-row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr);
+  gap: 16px;
+}
+
+.cyber-chart-row-3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(300px, 0.78fr);
+  gap: 16px;
+}
+
+.cyber-hud-card {
+  position: relative;
+  border: 1px solid rgba(56, 189, 248, 0.20) !important;
+  border-radius: 14px !important;
+  background: linear-gradient(160deg, rgba(10, 24, 46, 0.92) 0%, rgba(6, 15, 30, 0.96) 100%) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(125, 211, 252, 0.14) !important;
+}
+
+.cyber-hud-card .ant-card-head {
+  min-height: 48px !important;
+  padding: 0 18px !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.14) !important;
+}
+
+.cyber-hud-card .ant-card-head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px !important;
+  font-weight: 750 !important;
+  color: #f0f9ff !important;
+}
+
+.cyber-card-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: #2ef2c4;
+  background: rgba(46, 242, 196, 0.12);
+  border: 1px solid rgba(46, 242, 196, 0.28);
+}
+
+.cyber-big-chart {
+  height: 340px !important;
+  width: 100%;
+}
+
+.cyber-medium-chart {
+  height: 310px !important;
+  width: 100%;
+}
+
+.cyber-sub-chart {
+  height: 230px !important;
+  width: 100%;
+}
+
+/* Defense Score Pill inside Radar card */
+.cyber-score-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(46, 242, 196, 0.12);
+  border: 1px solid rgba(46, 242, 196, 0.35);
+}
+.cyber-score-pill strong {
+  font-size: 18px;
+  color: #2ef2c4 !important;
+}
+.cyber-score-pill span {
+  font-size: 11px;
+  color: #96b8da;
+}
+
+/* Vector block-rate side bars */
+.cyber-vector-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.cyber-vector-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.cyber-vector-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cyber-vector-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #cde3fb;
+}
+
+.cyber-vector-row-head strong {
+  color: #2ef2c4 !important;
+}
+
+.cyber-vector-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  overflow: hidden;
+}
+
+.cyber-vector-fill {
+  height: 100%;
+  border-radius: 999px;
+  box-shadow: 0 0 10px currentColor;
+}
+
+/* Live Threat Feed Rows */
+.cyber-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cyber-feed-item {
+  width: 100%;
+  appearance: none;
+  text-align: left;
+  font: inherit;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.12);
+  background: rgba(7, 18, 36, 0.72);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.cyber-feed-item:hover {
+  border-color: rgba(46, 242, 196, 0.42);
+  background: rgba(16, 38, 68, 0.65);
+  transform: translateX(2px);
+}
+
+.cyber-feed-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cyber-feed-copy strong {
+  font-size: 13px;
+  color: #eaf4ff !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cyber-feed-copy span {
+  font-size: 12px;
+  color: #84a2c2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cyber-feed-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  font-size: 11px;
+  color: #7ea0c2;
+}
+
+/* Engine Probe Status Rows */
+.cyber-engine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cyber-engine-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.13);
+  background: rgba(7, 18, 36, 0.74);
+}
+
+.cyber-engine-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cyber-engine-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 9px;
+  background: #22d399;
+  box-shadow: 0 0 10px rgba(34, 211, 153, 0.7);
+}
+.cyber-engine-dot.warn {
+  background: #ffb020;
+  box-shadow: 0 0 10px rgba(255, 176, 32, 0.7);
+}
+
+.cyber-engine-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cyber-engine-label strong {
+  font-size: 13px;
+  color: #eaf4ff !important;
+}
+.cyber-engine-label small {
+  font-size: 11px;
+  color: #7898ba;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Subpage Chart Strips */
+.cyber-subpage-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.cyber-subpage-charts-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+/* Prevent horizontal overflow on Trace / Audit / Events / Static pages at 1440px */
+.main-layout,
+.content,
+.event-inventory-page,
+.event-inventory-layout,
+.event-inventory-main,
+.event-inventory-main > .ant-card {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+.event-inventory-layout {
+  grid-template-columns: 232px minmax(0, 1fr) !important;
+}
+
+.event-inventory-page .event-filters,
+.event-page-workbench .event-filters,
+.chain-page-workbench .event-filters {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  align-items: center !important;
+}
+
+.event-inventory-page .event-filters > .ant-input-affix-wrapper,
+.event-inventory-page .event-filters > .ant-input {
+  flex: 1 1 210px;
+  min-width: 180px;
+}
+
+.event-inventory-page .event-filters > .ant-select {
+  flex: 1 1 128px;
+  min-width: 120px;
+  max-width: 180px;
+}
+
+.event-inventory-page .event-filters > .ant-picker {
+  flex: 1 1 240px;
+  min-width: 220px;
+  max-width: 300px;
+}
+
+.static-header-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+.static-header-actions .ant-btn {
+  margin-top: 0 !important;
+  white-space: nowrap;
+}
+
+@media (max-width: 1460px) {
+  .cyber-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cyber-chart-row-1,
+  .cyber-chart-row-2 {
+    grid-template-columns: 1fr;
+  }
+  .cyber-chart-row-3 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 1120px) {
+  .cyber-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cyber-chart-row-3,
+  .cyber-subpage-charts,
+  .cyber-subpage-charts-3,
+  .cyber-vector-grid {
+    grid-template-columns: 1fr;
+  }
+  .cyber-command-banner {
+    grid-template-columns: 1fr;
+  }
+}

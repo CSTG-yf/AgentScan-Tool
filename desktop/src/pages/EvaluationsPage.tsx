@@ -20,6 +20,7 @@ import {
   message,
 } from "antd";
 import { ReloadOutlined, UploadOutlined } from "@ant-design/icons";
+import { EvaluationsAnalyticsCharts } from "../components/CyberCharts";
 import {
   evaluationRequest,
   evaluationMetricNames,
@@ -305,8 +306,9 @@ export function EvaluationsPage() {
     <section className="evaluation-page">
       <div className="section-heading">
         <div>
-          <Title level={2}>能力评测</Title>
-          <Text type="secondary">查看赛题两项能力、达标指标和实例证据。</Text>
+          <Text className="eyebrow">DEFENSE CAPABILITY BENCHMARK</Text>
+          <Title level={2}>能力评测与防御基准</Title>
+          <Text type="secondary">查看 AgentRange 攻防能力对比、达标指标和可复核实例证据。</Text>
         </div>
         <Space wrap>
           <Button
@@ -353,6 +355,7 @@ export function EvaluationsPage() {
           </Upload>
         </Space>
       </div>
+      <EvaluationsAnalyticsCharts />
       {error && (
         <Alert
           type="error"

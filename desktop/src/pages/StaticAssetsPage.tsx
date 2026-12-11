@@ -6,6 +6,7 @@ import type { ColumnsType } from "antd/es/table";
 import { staticRiskTag } from "../app/display";
 import { chooseExportDirectory, exportFileToDirectory } from "../app/reportExport";
 import { buildStaticResourceReport } from "../app/staticResourceReport";
+import { StaticAssetsAnalyticsCharts } from "../components/CyberCharts";
 import { staticRiskMeta, staticTypeMeta } from "../data/staticAssets";
 import {
   getStaticResourceAgents,
@@ -37,17 +38,17 @@ const { Text, Title } = Typography;
 type RangeValue = Parameters<NonNullable<ComponentProps<typeof DatePicker.RangePicker>["onChange"]>>[0];
 
 const detectionTheme = {
-  algorithm: theme.defaultAlgorithm,
+  algorithm: theme.darkAlgorithm,
   token: {
-    colorPrimary: "#2563eb",
-    colorBgContainer: "#ffffff",
-    colorBgElevated: "#ffffff",
-    colorText: "#14213a",
-    colorTextSecondary: "#475467",
-    colorTextPlaceholder: "#667085",
-    colorBorder: "#d9e1ee",
-    colorBorderSecondary: "#e7ebf3",
-    borderRadius: 8,
+    colorPrimary: "#2ef2c4",
+    colorBgContainer: "#0a172b",
+    colorBgElevated: "#0e1f38",
+    colorText: "#eaf4ff",
+    colorTextSecondary: "#8aa5c4",
+    colorTextPlaceholder: "#5a7696",
+    colorBorder: "rgba(56, 189, 248, 0.22)",
+    colorBorderSecondary: "rgba(56, 189, 248, 0.12)",
+    borderRadius: 10,
   },
 };
 
@@ -824,10 +825,9 @@ export function StaticAssetsPage({ loading = false, refreshNonce = 0 }: StaticAs
         </div>
       </div>
 
-      {!inTauri ? (
-        <Alert type="warning" showIcon message="浏览器预览模式不会连接 Go 后端；请在桌面应用中查看真实静态资源扫描结果。" />
-      ) : null}
       {agentsError ? <Alert type="error" showIcon message={agentsError} /> : null}
+
+      <StaticAssetsAnalyticsCharts />
 
       <div className="static-summary-grid static-global-summary">
         <Card bordered={false} className="static-metric-card">
