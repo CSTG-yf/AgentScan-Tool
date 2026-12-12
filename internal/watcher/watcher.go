@@ -135,6 +135,10 @@ type InstallWatcher struct {
 	debounce   time.Duration
 	onAdmit    OnAdmission
 
+	// webhooksMu guards the dispatcher pointer: the rescan loop reads it from
+	// its own goroutine while the sidecar re-points it after a settings save.
+	webhooksMu sync.RWMutex
+
 	mu       sync.Mutex
 	pending  map[string]pendingWork
 	rescanMu sync.Mutex
@@ -308,7 +312,29 @@ func (w *InstallWatcher) SetOTelProvider(p *telemetry.Provider) {
 
 // SetWebhookDispatcher attaches a webhook dispatcher for outbound notifications.
 func (w *InstallWatcher) SetWebhookDispatcher(d WebhookDispatcher) {
+	if w == nil {
+		return
+	}
+	w.webhooksMu.Lock()
 	w.webhooks = d
+	w.webhooksMu.Unlock()
+}
+
+// webhookDispatcher returns the currently attached dispatcher, if any.
+func (w *InstallWatcher) webhookDispatcher() WebhookDispatcher {
+	if w == nil {
+		return nil
+	}
+	w.webhooksMu.RLock()
+	defer w.webhooksMu.RUnlock()
+	return w.webhooks
+}
+
+// WebhookDispatcher reports the dispatcher currently attached to the watcher.
+// Exported so the sidecar (and its tests) can verify that a settings save
+// re-pointed the running watcher rather than leaving it on a closed dispatcher.
+func (w *InstallWatcher) WebhookDispatcher() WebhookDispatcher {
+	return w.webhookDispatcher()
 }
 
 // Run starts watching configured directories. It blocks until ctx is cancelled.

@@ -1195,12 +1195,13 @@ func (w *InstallWatcher) emitDriftAlerts(evt InstallEvent, deltas []DriftDelta) 
 	}
 
 	event := audit.Event{
-		Timestamp: time.Now().UTC(),
-		Action:    string(audit.ActionDrift),
-		Target:    evt.Path,
-		Actor:     "defenseclaw-rescan",
-		Details:   details,
-		Severity:  maxSev,
+		Timestamp:  time.Now().UTC(),
+		Action:     string(audit.ActionDrift),
+		Target:     evt.Path,
+		Actor:      "defenseclaw-rescan",
+		Details:    details,
+		Severity:   maxSev,
+		Structured: driftStructuredPayload(deltas),
 	}
 	if err := w.logger.LogEvent(event); err != nil {
 		fmt.Fprintf(os.Stderr, "[rescan] drift alert LogEvent failed for %s: %v\n", evt.Path, err)
@@ -1210,8 +1211,8 @@ func (w *InstallWatcher) emitDriftAlerts(evt InstallEvent, deltas []DriftDelta) 
 		w.otel.RecordWatcherEvent(context.Background(), "drift", string(evt.Type), "")
 	}
 
-	if w.webhooks != nil {
-		w.webhooks.Dispatch(event)
+	if webhooks := w.webhookDispatcher(); webhooks != nil {
+		webhooks.Dispatch(event)
 	}
 }
 
@@ -1232,6 +1233,44 @@ func summarizeDrift(deltas []DriftDelta) string {
 		parts = append(parts, fmt.Sprintf("%s=%d", t, counts[t]))
 	}
 	return strings.Join(parts, " ")
+}
+
+// driftStructuredPayload builds the display-safe companion to the free-form
+// drift Details string.
+//
+// Details carries the full delta JSON. That is the right shape for SIEM
+// pivoting, but it is unreadable in a chat notification: the audit redactor
+// cannot tell a JSON blob apart from a secret, so it collapses the whole thing
+// into one `<redacted len=N sha=...>` placeholder, and chat clients then strip
+// the angle-bracket placeholder as if it were a tag — the operator ends up
+// reading "len=86 sha=" with no idea what changed.
+//
+// This payload carries only the change categories and their counts, which are
+// a closed vocabulary produced by this package. It never contains file
+// contents, hashes, or matched literals, so it is safe to render verbatim in a
+// notification and still meaningful to a machine consumer.
+func driftStructuredPayload(deltas []DriftDelta) map[string]any {
+	if len(deltas) == 0 {
+		return nil
+	}
+	counts := make(map[DriftType]int, len(deltas))
+	for _, d := range deltas {
+		counts[d.Type]++
+	}
+	types := make([]DriftType, 0, len(counts))
+	for t := range counts {
+		types = append(types, t)
+	}
+	sort.Slice(types, func(i, j int) bool { return string(types[i]) < string(types[j]) })
+
+	changes := make([]map[string]any, 0, len(types))
+	for _, t := range types {
+		changes = append(changes, map[string]any{"type": string(t), "count": counts[t]})
+	}
+	return map[string]any{
+		"drift_total":   len(deltas),
+		"drift_changes": changes,
+	}
 }
 
 func (w *InstallWatcher) snapshotForEvent(evt InstallEvent) (*TargetSnapshot, error) {

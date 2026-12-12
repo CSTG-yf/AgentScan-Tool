@@ -94,6 +94,98 @@ func PatchYAMLFile(path string, updates map[string]any) error {
 	return writeFileAtomic(path, out.Bytes(), perm)
 }
 
+// ReplaceYAMLValue replaces the top-level key `key` with the node tree
+// marshaled from value, leaving every other key (and their comments and order)
+// untouched. PatchYAMLFile's dotted-path updater can only write scalars —
+// yamlScalarNode renders anything else through fmt.Sprint, which corrupts a
+// list such as `webhooks: [...]`. This is the list-safe counterpart used by the
+// desktop settings API.
+func ReplaceYAMLValue(path, key string, value any) error {
+	if strings.TrimSpace(key) == "" {
+		return fmt.Errorf("config: empty YAML key")
+	}
+	if strings.Contains(key, ".") {
+		return fmt.Errorf("config: ReplaceYAMLValue expects a top-level key, got %q", key)
+	}
+
+	var (
+		doc  yaml.Node
+		perm os.FileMode = 0o600
+	)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return fmt.Errorf("config: read %s: %w", path, err)
+		}
+		doc.Kind = yaml.DocumentNode
+		doc.Content = []*yaml.Node{{Kind: yaml.MappingNode}}
+	} else {
+		if info, statErr := os.Stat(path); statErr == nil {
+			perm = info.Mode().Perm()
+		}
+		if len(bytes.TrimSpace(data)) > 0 {
+			if err := yaml.Unmarshal(data, &doc); err != nil {
+				return fmt.Errorf("config: parse %s: %w", path, err)
+			}
+		}
+		if doc.Kind == 0 {
+			doc.Kind = yaml.DocumentNode
+		}
+		if len(doc.Content) == 0 {
+			doc.Content = []*yaml.Node{{Kind: yaml.MappingNode}}
+		}
+		if doc.Content[0].Kind != yaml.MappingNode {
+			return fmt.Errorf("config: %s root must be a mapping", path)
+		}
+	}
+
+	replacement, err := yamlValueNode(value)
+	if err != nil {
+		return err
+	}
+	root := doc.Content[0]
+	if existingKey, existingValue := yamlMapLookup(root, key); existingKey != nil {
+		replacement.HeadComment = existingValue.HeadComment
+		replacement.LineComment = existingValue.LineComment
+		replacement.FootComment = existingValue.FootComment
+		*existingValue = *replacement
+	} else {
+		root.Content = append(root.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, replacement)
+	}
+
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		_ = enc.Close()
+		return fmt.Errorf("config: encode %s: %w", path, err)
+	}
+	if err := enc.Close(); err != nil {
+		return fmt.Errorf("config: encode %s: %w", path, err)
+	}
+	return writeFileAtomic(path, out.Bytes(), perm)
+}
+
+// yamlValueNode marshals value and returns the resulting node so it can be
+// grafted into an existing document. An empty (nil) value becomes an explicit
+// `[]`/null-ish empty sequence rather than disappearing, because the caller
+// wants "clear this list" to be a real, visible edit.
+func yamlValueNode(value any) (*yaml.Node, error) {
+	raw, err := yaml.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("config: marshal YAML value: %w", err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("config: reparse YAML value: %w", err)
+	}
+	if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
+		return doc.Content[0], nil
+	}
+	return &doc, nil
+}
+
 func patchYAMLPath(root *yaml.Node, parts []string, value any) error {
 	if root == nil || root.Kind != yaml.MappingNode {
 		return fmt.Errorf("config: YAML root must be a mapping")

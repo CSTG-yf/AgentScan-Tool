@@ -984,6 +984,7 @@ type WebhookConfig struct {
 	URL             string   `mapstructure:"url"              yaml:"url"`
 	Type            string   `mapstructure:"type"             yaml:"type"`
 	SecretEnv       string   `mapstructure:"secret_env"       yaml:"secret_env"`
+	SecretFile      string   `mapstructure:"secret_file"      yaml:"secret_file,omitempty"`
 	RoomID          string   `mapstructure:"room_id"          yaml:"room_id"`
 	MinSeverity     string   `mapstructure:"min_severity"     yaml:"min_severity"`
 	Events          []string `mapstructure:"events"           yaml:"events"`
@@ -992,10 +993,23 @@ type WebhookConfig struct {
 	Enabled         bool     `mapstructure:"enabled"          yaml:"enabled"`
 }
 
-// ResolvedSecret returns the webhook secret/token from the env var.
+// ResolvedSecret returns the webhook secret/token. SecretEnv (an env var name)
+// wins so server/CLI deployments keep their existing behaviour; SecretFile is
+// the desktop-friendly path — the operator never has to set an env var before
+// starting the Gateway, and the secret never lands in config.yaml. The file is
+// re-read per resolution so rotating it does not require a restart.
 func (c *WebhookConfig) ResolvedSecret() string {
 	if c.SecretEnv != "" {
-		return os.Getenv(c.SecretEnv)
+		if value := os.Getenv(c.SecretEnv); value != "" {
+			return value
+		}
+	}
+	if c.SecretFile != "" {
+		raw, err := os.ReadFile(c.SecretFile)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(raw))
 	}
 	return ""
 }

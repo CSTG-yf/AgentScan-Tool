@@ -26,6 +26,7 @@ import {
   mockGuardPolicy,
   mockNotificationSettings,
   mockPrivacySettings,
+  mockWebhookSettings,
   mockRangeReplayStatus,
   mockRangeStatus,
   mockRuntimeDecisionDetail,
@@ -170,9 +171,73 @@ export interface SavedSystemSettings<T> {
   live: boolean;
 }
 
+/** One configured alert channel as the Gateway reports it (URL masked, secret never returned). */
+export interface WebhookChannelView {
+  name: string;
+  type: string;
+  urlMasked: string;
+  urlHost: string;
+  hasSecret: boolean;
+  secretSource: "env" | "file" | "none";
+  secretEnv?: string;
+  roomId?: string;
+  minSeverity: string;
+  events: string[];
+  cooldownSeconds: number;
+  timeoutSeconds: number;
+  enabled: boolean;
+}
+
+export interface WebhookEventOption {
+  value: string;
+  label: string;
+}
+
+export interface WebhookSettings {
+  channels: WebhookChannelView[];
+  supportedTypes: string[];
+  severityOptions: string[];
+  eventOptions: WebhookEventOption[];
+  maxChannels: number;
+  defaultCooldownSeconds: number;
+  defaultTimeoutSeconds: number;
+  secretsDir: string;
+  reloadIsHot: boolean;
+}
+
+/**
+ * Write-side shape. `secret` is write-only: `undefined`/`null` keeps the stored
+ * secret, `""` clears it, and any other value replaces it.
+ */
+export interface WebhookChannelInput {
+  name: string;
+  type: string;
+  url: string;
+  secret?: string | null;
+  roomId?: string;
+  minSeverity?: string;
+  events?: string[];
+  cooldownSeconds?: number;
+  timeoutSeconds?: number;
+  enabled?: boolean;
+}
+
+export interface WebhookTestResult {
+  ok: boolean;
+  channelType: string;
+  urlMasked: string;
+  httpStatus: number;
+  code?: number;
+  message: string;
+  retryable: boolean;
+  latencyMs: number;
+  testedAt: string;
+}
+
 let previewDefenseMode: RangeMode = "action";
 let previewPrivacy = mockPrivacySettings();
 let previewNotifications = mockNotificationSettings();
+let previewWebhooks = mockWebhookSettings();
 
 export async function getPrivacySettings(): Promise<PrivacySettings> {
   if (!inTauri()) return previewPrivacy;
@@ -198,6 +263,74 @@ export async function saveNotificationSettings(settings: NotificationSettings): 
     return { settings, changed: ["notifications"], restartRequired: [], live: true };
   }
   return invoke<SavedSystemSettings<NotificationSettings>>("save_notification_settings", { settings });
+}
+
+/** Mask a URL the same way the Gateway does, for the browser preview only. */
+function previewMaskURL(raw: string): { masked: string; host: string } {
+  try {
+    const parsed = new URL(raw);
+    return { masked: `${parsed.protocol}//${parsed.host}/***`, host: parsed.host };
+  } catch {
+    return { masked: "***", host: "" };
+  }
+}
+
+export async function getWebhookSettings(): Promise<WebhookSettings> {
+  if (!inTauri()) return previewWebhooks;
+  return invoke<WebhookSettings>("get_webhook_settings");
+}
+
+export async function saveWebhookSettings(channels: WebhookChannelInput[]): Promise<SavedSystemSettings<WebhookSettings>> {
+  if (!inTauri()) {
+    const previous = new Map(previewWebhooks.channels.map(channel => [channel.name, channel]));
+    previewWebhooks = {
+      ...previewWebhooks,
+      channels: channels.map(channel => {
+        const prior = previous.get(channel.name);
+        const { masked, host } = previewMaskURL(channel.url);
+        const hasSecret = channel.secret == null ? Boolean(prior?.hasSecret) : channel.secret !== "";
+        return {
+          name: channel.name,
+          type: channel.type,
+          urlMasked: masked,
+          urlHost: host,
+          hasSecret,
+          secretSource: hasSecret ? "file" : "none",
+          secretEnv: prior?.secretEnv,
+          roomId: channel.roomId,
+          minSeverity: channel.minSeverity ?? "",
+          events: channel.events ?? [],
+          cooldownSeconds: channel.cooldownSeconds ?? previewWebhooks.defaultCooldownSeconds,
+          timeoutSeconds: channel.timeoutSeconds ?? previewWebhooks.defaultTimeoutSeconds,
+          enabled: channel.enabled ?? true,
+        };
+      }),
+    };
+    return { settings: previewWebhooks, changed: ["webhooks"], restartRequired: [], live: true };
+  }
+  return invoke<SavedSystemSettings<WebhookSettings>>("save_webhook_settings", { settings: { channels } });
+}
+
+/**
+ * Ask the Gateway to deliver one real test message. The browser preview does
+ * not reach the network, so it reports an explicit failure rather than faking a
+ * success that would hide a broken channel.
+ */
+export async function testWebhookChannel(channel: WebhookChannelInput): Promise<WebhookTestResult> {
+  if (!inTauri()) {
+    const { masked } = previewMaskURL(channel.url || "");
+    return {
+      ok: false,
+      channelType: channel.type || "feishu",
+      urlMasked: masked,
+      httpStatus: -1,
+      message: "浏览器预览不会真正发送消息，请在桌面端测试。",
+      retryable: false,
+      latencyMs: 0,
+      testedAt: new Date().toISOString(),
+    };
+  }
+  return invoke<WebhookTestResult>("test_webhook_channel", { channel });
 }
 
 export interface StorageFileStatus {

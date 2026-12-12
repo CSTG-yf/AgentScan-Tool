@@ -21,3 +21,4 @@ pub(crate) mod static_assets;
 pub(crate) mod static_scan;
 pub(crate) mod trace;
 pub(crate) mod tray;
+pub(crate) mod yaml_edit;

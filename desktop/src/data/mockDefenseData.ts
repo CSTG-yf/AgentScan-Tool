@@ -51,6 +51,7 @@ import type {
   PrivacySettings,
   StorageSettings,
   VersionSettings,
+  WebhookSettings,
 } from "../bridge";
 
 export const PUBLIC_RUNTIME_DATASET = "7c48a410b1d503d4e8c00e70c4642eaee3876675980b8caf145d15d0ea416b25";
@@ -1703,6 +1704,38 @@ export const mockRuntimeDecisionDetail = (decisionId: string): RuntimeDecisionDe
 
 export const mockPrivacySettings = (): PrivacySettings => ({ redactionEnabled: true, retainJudgeBodies: false });
 export const mockNotificationSettings = (): NotificationSettings => ({ enabled: true, blockEnforced: true, blockWouldBlock: true, hitlApproval: true, hook: true, guardrail: true, assetPolicy: true, dedupSeconds: 30, maxPerMinute: 12 });
+export const mockWebhookSettings = (): WebhookSettings => ({
+  channels: [
+    {
+      name: "feishu-secops",
+      type: "feishu",
+      urlMasked: "https://open.feishu.cn/***",
+      urlHost: "open.feishu.cn",
+      hasSecret: true,
+      secretSource: "file",
+      minSeverity: "HIGH",
+      events: ["block", "guardrail"],
+      cooldownSeconds: 300,
+      timeoutSeconds: 10,
+      enabled: true,
+    },
+  ],
+  supportedTypes: ["feishu", "generic", "slack", "pagerduty", "webex"],
+  severityOptions: ["", "LOW", "MEDIUM", "HIGH", "CRITICAL"],
+  eventOptions: [
+    { value: "block", label: "阻断 / 预阻断" },
+    { value: "guardrail", label: "LLM 护栏" },
+    { value: "hook", label: "Hook 篡改后恢复" },
+    { value: "drift", label: "配置漂移 / 重扫" },
+    { value: "health", label: "网关健康" },
+    { value: "scan", label: "扫描完成" },
+  ],
+  maxChannels: 50,
+  defaultCooldownSeconds: 300,
+  defaultTimeoutSeconds: 10,
+  secretsDir: "C:\\ProgramData\\DefenseClaw\\data\\secrets",
+  reloadIsHot: true,
+});
 export const mockStorageSettings = (): StorageSettings => ({
   dataDir: "C:\\ProgramData\\DefenseClaw\\data",
   auditDb: { path: "C:\\ProgramData\\DefenseClaw\\data\\audit.db", bytes: 48_620_000, exists: true },

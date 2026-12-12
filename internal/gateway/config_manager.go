@@ -264,7 +264,7 @@ func diffConfigs(oldCfg, newCfg *config.Config) ConfigDiff {
 	add("scanners", oldCfg.Scanners, newCfg.Scanners)
 	add("watch", oldCfg.Watch, newCfg.Watch)
 	add("guardrail", oldCfg.Guardrail, newCfg.Guardrail)
-	add("gateway", oldCfg.Gateway, newCfg.Gateway)
+	add("gateway", gatewayForDiff(oldCfg.Gateway), gatewayForDiff(newCfg.Gateway))
 	add("openshell", oldCfg.OpenShell, newCfg.OpenShell)
 	add("skill_actions", oldCfg.SkillActions, newCfg.SkillActions)
 	add("mcp_actions", oldCfg.MCPActions, newCfg.MCPActions)
@@ -327,12 +327,18 @@ func diffConfigs(oldCfg, newCfg *config.Config) ConfigDiff {
 	if oldCfg.Gateway.DeviceKeyFile != newCfg.Gateway.DeviceKeyFile {
 		restart = append(restart, "gateway.device_key_file")
 	}
-	oldGateway := oldCfg.Gateway
-	newGateway := newCfg.Gateway
+	oldGateway := gatewayForDiff(oldCfg.Gateway)
+	newGateway := gatewayForDiff(newCfg.Gateway)
 	oldGateway.ConfigReload = config.GatewayConfigReloadConfig{}
 	newGateway.ConfigReload = config.GatewayConfigReloadConfig{}
 	if !reflect.DeepEqual(oldGateway, newGateway) {
 		restart = append(restart, "gateway")
+	}
+	// The raw Token field is runtime-injected (token_env / desktop default), so
+	// compare the effective token instead: that only moves when the resolved
+	// credential really changes.
+	if oldCfg.Gateway.ResolvedToken() != newCfg.Gateway.ResolvedToken() {
+		restart = append(restart, "gateway.token")
 	}
 	if oldCfg.Guardrail.ScannerMode != newCfg.Guardrail.ScannerMode {
 		restart = append(restart, "guardrail.scanner_mode")
@@ -348,6 +354,36 @@ func diffConfigs(oldCfg, newCfg *config.Config) ConfigDiff {
 		restart = append(restart, "deployment_mode")
 	}
 	return ConfigDiff{Changed: changed, RestartRequired: sortedUniqueStrings(restart)}
+}
+
+// gatewayForDiff clears the fields resolved in memory rather than read from
+// YAML (SandboxHome/ClawHome/NoTLS are yaml:"-") plus the start-up injected
+// Token. Without this a desktop install — which injects its default token and
+// resolves ClawHome at boot — made every config write look like it needed a
+// gateway restart, so settings saves failed even when only a hot-reloadable
+// block (webhooks, notifications, …) changed. Real changes to claw.home_dir
+// still surface through the "claw" block, and the effective token is compared
+// separately in diffConfigs.
+func gatewayForDiff(g config.GatewayConfig) config.GatewayConfig {
+	g.SandboxHome = ""
+	g.ClawHome = ""
+	g.NoTLS = false
+	g.Token = ""
+	return g
+}
+
+// describeGatewayDiff names the GatewayConfig fields that differ. Values are
+// never printed: GatewayConfig holds the auth token.
+func describeGatewayDiff(oldG, newG config.GatewayConfig) []string {
+	var out []string
+	va, vb := reflect.ValueOf(oldG), reflect.ValueOf(newG)
+	t := va.Type()
+	for i := 0; i < t.NumField(); i++ {
+		if !reflect.DeepEqual(va.Field(i).Interface(), vb.Field(i).Interface()) {
+			out = append(out, t.Field(i).Name)
+		}
+	}
+	return out
 }
 
 func sortedUniqueStrings(values []string) []string {

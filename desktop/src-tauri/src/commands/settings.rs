@@ -89,6 +89,27 @@ pub fn save_notification_settings(app: tauri::AppHandle, settings: Value) -> Res
 }
 
 #[tauri::command]
+pub fn get_webhook_settings(app: tauri::AppHandle) -> Result<Value, String> {
+    crate::commands::gateway_api::get_json(&app, "/api/v1/settings/webhooks")
+        .map_err(|error| format!("获取告警通道失败：{error}"))
+}
+
+#[tauri::command]
+pub fn save_webhook_settings(app: tauri::AppHandle, settings: Value) -> Result<Value, String> {
+    crate::commands::gateway_api::put_json(&app, "/api/v1/settings/webhooks", &settings)
+        .map_err(|error| format!("保存告警通道失败：{error}"))
+}
+
+/// Sends one real test message through the configured channel and returns the
+/// channel's own verdict (Feishu answers HTTP 200 even when it rejects), so the
+/// UI can show `code=19021` instead of a misleading "success".
+#[tauri::command]
+pub fn test_webhook_channel(app: tauri::AppHandle, channel: Value) -> Result<Value, String> {
+    crate::commands::gateway_api::post_json(&app, "/api/v1/settings/webhooks/test", &channel)
+        .map_err(|error| format!("测试告警通道失败：{error}"))
+}
+
+#[tauri::command]
 pub fn get_storage_settings(app: tauri::AppHandle) -> Result<Value, String> {
     crate::commands::gateway_api::get_json(&app, "/api/v1/settings/storage")
         .map_err(|error| format!("获取存储状态失败：{error}"))

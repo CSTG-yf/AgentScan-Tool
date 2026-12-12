@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  BellOutlined, CloudServerOutlined, DatabaseOutlined, DownloadOutlined, ExperimentOutlined,
-  LockOutlined, ReloadOutlined, SearchOutlined, SafetyCertificateOutlined,
-  ToolOutlined, WarningOutlined,
+  BellOutlined, CloudServerOutlined, DatabaseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined,
+  ExperimentOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SearchOutlined,
+  SafetyCertificateOutlined, SendOutlined, ToolOutlined, WarningOutlined,
 } from "@ant-design/icons";
-import { Alert, Button, Card, Input, InputNumber, Modal, Select, Space, Switch, Tag, Typography } from "antd";
-import { exportDiagnostics, getNotificationSettings, getPrivacySettings, getStorageSettings, getVersionSettings, runDiagnostics, saveNotificationSettings, savePrivacySettings } from "../bridge";
-import type { DiagnosticReport, NotificationSettings, PrivacySettings, StorageSettings, VersionSettings } from "../bridge";
+import { Alert, Button, Card, Checkbox, Drawer, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import type { TableProps } from "antd";
+import { exportDiagnostics, getNotificationSettings, getPrivacySettings, getStorageSettings, getVersionSettings, getWebhookSettings, runDiagnostics, saveNotificationSettings, savePrivacySettings, saveWebhookSettings, testWebhookChannel } from "../bridge";
+import type { DiagnosticReport, NotificationSettings, PrivacySettings, StorageSettings, VersionSettings, WebhookChannelInput, WebhookChannelView, WebhookSettings, WebhookTestResult } from "../bridge";
 import type { EnvironmentComponent, RangeMode } from "../types";
 
 const { Text, Title } = Typography;
@@ -186,6 +187,11 @@ function NotificationSettingsSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [restart, setRestart] = useState<string[]>([]);
+  // Enabling notifications is a promise that alerts actually arrive somewhere,
+  // so the switch first proves a channel can receive a message.
+  const [channels, setChannels] = useState<WebhookChannelView[]>([]);
+  const [verifying, setVerifying] = useState(false);
+  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     let active = true;
     void getNotificationSettings().then(value => {
@@ -193,6 +199,39 @@ function NotificationSettingsSection() {
     }).catch(cause => { if (active) setError(String(cause)); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    void getWebhookSettings().then(value => { if (active) setChannels(value.channels); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const activeChannels = channels.filter(channel => channel.enabled);
+  /** Only switch on after a real delivery attempt succeeds. */
+  const enableWithCheck = async () => {
+    if (!settings || verifying) return;
+    if (activeChannels.length === 0) {
+      setVerdict({ ok: false, text: channels.length === 0 ? "还没有添加飞书机器人，先在下方添加并测试通过。" : "告警通道都是停用状态，先启用一个通道。" });
+      return;
+    }
+    setVerifying(true);
+    setVerdict(null);
+    try {
+      const results = await Promise.all(activeChannels.map(channel => testWebhookChannel({ name: channel.name, type: channel.type, url: "" })));
+      const passed = results.findIndex(result => result.ok);
+      if (passed < 0) {
+        setVerdict({ ok: false, text: `飞书连接失败：${testVerdictText(results[0])}。通知没有启用。` });
+        return;
+      }
+      const result = await saveNotificationSettings({ ...settings, enabled: true });
+      setSettings(result.settings);
+      setOriginal(result.settings);
+      setRestart(result.restartRequired);
+      setVerdict({ ok: true, text: `「${activeChannels[passed].name}」连接正常，通知已开启。` });
+    } catch (cause) {
+      setVerdict({ ok: false, text: `飞书连接失败：${String(cause)}` });
+    } finally {
+      setVerifying(false);
+    }
+  };
   const save = async () => {
     if (!settings) return;
     setBusy(true);
@@ -208,19 +247,345 @@ function NotificationSettingsSection() {
       setBusy(false);
     }
   };
-  const toggle = (field: keyof NotificationSettings, value: boolean) => setSettings(current => current ? { ...current, [field]: value } : current);
+  const toggle = (field: keyof NotificationSettings, value: boolean) => {
+    if (field === "enabled" && value) { void enableWithCheck(); return; }
+    if (field === "enabled" && !value) setVerdict(null);
+    setSettings(current => current ? { ...current, [field]: value } : current);
+  };
   return <><div className="settings-section-heading"><div><Title level={3}>通知</Title><Text type="secondary">配置真实的本机安全通知和去重节流。</Text></div></div>
     {error && <Alert showIcon type="error" message="设置不可用" description={error} />}
     {restart.length > 0 && <Alert showIcon type="warning" message="需要重启 Gateway" description={restart.join("、")} />}
+    {verdict && <Alert showIcon type={verdict.ok ? "success" : "warning"} message={verdict.ok ? "飞书连接正常" : "无法开启通知"} description={verdict.text} />}
     {settings && <Card title="本机通知">
       {([
         ["enabled", "启用通知"], ["blockEnforced", "实际阻断"], ["blockWouldBlock", "Observe 模式预阻断"],
         ["hitlApproval", "人工审批"], ["hook", "Agent Hook 来源"], ["guardrail", "Guardrail 来源"], ["assetPolicy", "资源策略来源"],
-      ] as Array<[keyof NotificationSettings, string]>).map(([field, label]) => <div className="settings-form-row" key={field}><Text strong>{label}</Text><Switch checked={Boolean(settings[field])} onChange={value => toggle(field, value)} /></div>)}
+      ] as Array<[keyof NotificationSettings, string]>).map(([field, label]) => <div className="settings-form-row" key={field}><Text strong>{label}</Text><Switch checked={Boolean(settings[field])} loading={field === "enabled" && verifying} onChange={value => toggle(field, value)} /></div>)}
       <div className="settings-form-row"><Text strong>相同通知去重（秒）</Text><InputNumber min={1} max={3600} value={settings.dedupSeconds} onChange={value => value !== null && setSettings({ ...settings, dedupSeconds: value })} /></div>
       <div className="settings-form-row"><Text strong>每分钟通知上限</Text><InputNumber min={1} max={600} value={settings.maxPerMinute} onChange={value => value !== null && setSettings({ ...settings, maxPerMinute: value })} /></div>
+      <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>开启通知前会先给飞书群发一条测试消息，确认能收到才会打开。</Text>
       <div className="service-actions"><Button type="primary" loading={busy} disabled={JSON.stringify(settings) === JSON.stringify(original)} onClick={() => void save()}>保存通知设置</Button></div>
     </Card>}
+    <WebhookSettingsSection onChannelsChanged={setChannels} />
+  </>;
+}
+
+const WEBHOOK_SEVERITY_LABEL: Record<string, string> = { "": "全部", INFO: "提示", LOW: "低", MEDIUM: "中", HIGH: "高", CRITICAL: "严重" };
+const WEBHOOK_TYPE_LABEL: Record<string, string> = { feishu: "飞书", generic: "通用", slack: "Slack", pagerduty: "PagerDuty", webex: "Webex" };
+
+/** User-facing wording for a connectivity test; raw codes stay out of the UI. */
+function testVerdictText(result: WebhookTestResult): string {
+  if (result.ok) return "已送达";
+  if (result.httpStatus === -1) return "浏览器预览不会真正发送，请在桌面端测试";
+  if (result.httpStatus === 0) return "无法连接，请检查网络后重试";
+  switch (result.code) {
+    case 19001:
+    case 19002:
+      return "Webhook 地址无效，请重新复制";
+    case 19021:
+      return "签名校验未通过，请检查密钥";
+    case 19022:
+      return "发送来源未被允许";
+    case 19024:
+      return "消息未包含群要求的关键词";
+    case 11232:
+      return "发送过于频繁，请稍后再试";
+    default:
+      return "发送失败，请稍后再试";
+  }
+}
+
+function emptyWebhookForm(): WebhookChannelInput {
+  return { name: "", type: "feishu", url: "", secret: "", minSeverity: "HIGH", events: [], cooldownSeconds: 300, timeoutSeconds: 10, enabled: true };
+}
+
+/**
+ * Alert channels (Feishu / generic webhooks). Deliberately no QR login: a Feishu
+ * group custom bot is just a webhook URL plus an optional signing secret, so the
+ * whole flow is "paste URL → send a real test message → read the returned code".
+ */
+function WebhookSettingsSection({ onChannelsChanged }: { onChannelsChanged?: (channels: WebhookChannelView[]) => void }) {
+  const [settings, setSettings] = useState<WebhookSettings>();
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingName, setEditingName] = useState<string | null>(null);
+  const [form, setForm] = useState<WebhookChannelInput>(emptyWebhookForm());
+  const [testResults, setTestResults] = useState<Record<string, WebhookTestResult>>({});
+  const [testingName, setTestingName] = useState("");
+  // Editing an existing channel must not clear its stored secret just because the
+  // password field is left blank — that needs an explicit opt-in.
+  const [clearSecret, setClearSecret] = useState(false);
+
+  /** Translate the drawer form into the write payload, preserving untouched secrets. */
+  const formPayload = (): WebhookChannelInput => {
+    const typed = form.secret?.trim() ?? "";
+    const secret = clearSecret ? "" : typed ? typed : editingName ? undefined : "";
+    return { ...form, secret };
+  };
+
+  const load = () => getWebhookSettings()
+    .then(value => { setSettings(value); setError(""); onChannelsChanged?.(value.channels); })
+    .catch(cause => setError(String(cause)));
+  useEffect(() => { void load(); }, []);
+
+  /** Every channel that already exists is submitted with `url: ""` (keep stored). */
+  const toInputs = (channels: WebhookChannelView[]): WebhookChannelInput[] => channels.map(channel => ({
+    name: channel.name,
+    type: channel.type,
+    url: "",
+    roomId: channel.roomId,
+    minSeverity: channel.minSeverity,
+    events: channel.events,
+    cooldownSeconds: channel.cooldownSeconds,
+    timeoutSeconds: channel.timeoutSeconds,
+    enabled: channel.enabled,
+  }));
+
+  const persist = async (channels: WebhookChannelInput[], successText: string) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await saveWebhookSettings(channels);
+      setSettings(result.settings);
+      onChannelsChanged?.(result.settings.channels);
+      setNotice(result.live ? successText : `${successText}（需重启 Gateway 才会生效）`);
+      return true;
+    } catch (cause) {
+      setError(String(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openNew = () => { setEditingName(null); setForm(emptyWebhookForm()); setClearSecret(false); setDrawerOpen(true); };
+  const openEdit = (channel: WebhookChannelView) => {
+    setEditingName(channel.name);
+    setForm({
+      name: channel.name,
+      type: channel.type,
+      url: "",
+      secret: "",
+      roomId: channel.roomId,
+      minSeverity: channel.minSeverity,
+      events: channel.events,
+      cooldownSeconds: channel.cooldownSeconds,
+      timeoutSeconds: channel.timeoutSeconds,
+      enabled: channel.enabled,
+    });
+    setClearSecret(false);
+    setDrawerOpen(true);
+  };
+
+  const submitForm = async () => {
+    const channels = settings?.channels ?? [];
+    const others = channels.filter(channel => channel.name !== editingName);
+    const payload = formPayload();
+    const merged = editingName
+      ? channels.map(channel => channel.name === editingName ? { ...toInputs([channel])[0], ...payload } : toInputs([channel])[0])
+      : [...toInputs(others), payload];
+    const ok = await persist(merged, editingName ? "已更新告警通道。" : "已新增告警通道。");
+    if (ok) setDrawerOpen(false);
+  };
+
+  const removeChannel = async (channel: WebhookChannelView) => {
+    await persist(toInputs((settings?.channels ?? []).filter(item => item.name !== channel.name)), "已删除告警通道。");
+  };
+
+  const toggleChannel = async (channel: WebhookChannelView, enabled: boolean) => {
+    const inputs = toInputs(settings?.channels ?? []).map(input => input.name === channel.name ? { ...input, enabled } : input);
+    await persist(inputs, enabled ? "已启用该通道。" : "已停用该通道。");
+  };
+
+  /** Change one field of an existing channel straight from the table row. */
+  const patchChannel = async (channel: WebhookChannelView, patch: Partial<WebhookChannelInput>, successText: string) => {
+    const inputs = toInputs(settings?.channels ?? []).map(input => input.name === channel.name ? { ...input, ...patch } : input);
+    await persist(inputs, successText);
+  };
+
+  const runTest = async (key: string, payload: WebhookChannelInput) => {
+    setTestingName(key);
+    setError("");
+    try {
+      const result = await testWebhookChannel(payload);
+      setTestResults(current => ({ ...current, [key]: result }));
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setTestingName("");
+    }
+  };
+
+  const eventLabel = (value: string) => settings?.eventOptions.find(option => option.value === value)?.label ?? value;
+
+  const renderVerdict = (result?: WebhookTestResult) => {
+    if (!result) return <Text type="secondary">未测试</Text>;
+    return <Tag color={result.ok ? "green" : "red"}>{testVerdictText(result)}</Tag>;
+  };
+
+  const columns: TableProps<WebhookChannelView>["columns"] = [
+    { title: "名称", dataIndex: "name", key: "name", width: 96, ellipsis: true },
+    { title: "类型", dataIndex: "type", key: "type", width: 66, render: (value: string) => <Tag>{WEBHOOK_TYPE_LABEL[value] ?? value}</Tag> },
+    {
+      title: "地址",
+      dataIndex: "urlMasked",
+      key: "urlMasked",
+      // The masked URL is long and unbreakable; it must be the column that
+      // gives way (ellipsis + tooltip), not the controls on the right.
+      ellipsis: { showTitle: false },
+      render: (value: string) => <Tooltip title={value} placement="topLeft"><Text code className="webhook-url-cell">{value}</Text></Tooltip>,
+    },
+    {
+      title: "签名密钥",
+      key: "secret",
+      width: 84,
+      render: (_, row) => row.hasSecret ? <Tag color="green">已配置</Tag> : <Tag>未配置</Tag>,
+    },
+    {
+      title: "最低级别",
+      dataIndex: "minSeverity",
+      key: "minSeverity",
+      width: 100,
+      // Editable in place: the threshold is the setting people actually change
+      // after the first alert, and burying it behind the edit drawer meant it
+      // looked read-only.
+      render: (value: string, row) => <Select
+        size="small"
+        style={{ width: 84 }}
+        value={value}
+        disabled={busy}
+        options={(settings?.severityOptions ?? [""]).map(option => ({ value: option, label: WEBHOOK_SEVERITY_LABEL[option] ?? option }))}
+        onChange={next => void patchChannel(row, { minSeverity: next }, `最低级别已改为「${WEBHOOK_SEVERITY_LABEL[next] ?? next}」。`)}
+      />,
+    },
+    {
+      title: "事件",
+      dataIndex: "events",
+      key: "events",
+      width: 72,
+      // Only the count fits; the full list lives in the tooltip so the row stays one line.
+      render: (events: string[]) => events.length
+        ? <Tooltip title={events.map(eventLabel).join("、")}><Tag>{`${events.length} 类`}</Tag></Tooltip>
+        : <Tag>全部</Tag>,
+    },
+    {
+      title: "冷却",
+      dataIndex: "cooldownSeconds",
+      key: "cooldownSeconds",
+      width: 96,
+      render: (value: number, row) => <InputNumber
+        size="small"
+        style={{ width: 84 }}
+        min={0}
+        max={86400}
+        value={value}
+        disabled={busy}
+        suffix="s"
+        onChange={next => { if (typeof next === "number") void patchChannel(row, { cooldownSeconds: next }, `冷却时间已改为 ${next} 秒。`); }}
+      />,
+    },
+    { title: "启用", dataIndex: "enabled", key: "enabled", width: 56, render: (value: boolean, row) => <Switch size="small" checked={value} disabled={busy} onChange={next => void toggleChannel(row, next)} /> },
+    { title: "最近测试", key: "verdict", width: 96, render: (_, row) => renderVerdict(testResults[row.name]) },
+    {
+      title: "操作",
+      key: "actions",
+      width: 128,
+      render: (_, row) => <Space size={4}>
+        <Tooltip title="发送测试消息"><Button size="small" icon={<SendOutlined />} loading={testingName === row.name} onClick={() => void runTest(row.name, { name: row.name, type: row.type, url: "" })} /></Tooltip>
+        <Tooltip title="编辑"><Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} /></Tooltip>
+        <Popconfirm title={`删除通道「${row.name}」？`} okText="删除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => void removeChannel(row)}>
+          <Button size="small" danger icon={<DeleteOutlined />} />
+        </Popconfirm>
+      </Space>,
+    },
+  ];
+
+  return <>
+    <div className="settings-section-heading"><div><Title level={3}>告警通道</Title><Text type="secondary">把安全事件推送到飞书群。</Text></div></div>
+    {error && <Alert showIcon type="error" message="告警通道不可用" description={error} />}
+    {notice && <Alert showIcon type="success" message={notice} />}
+    {settings && <Card
+      title="告警通道（Webhook / 飞书）"
+      extra={<Space><Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button><Button type="primary" icon={<PlusOutlined />} onClick={openNew}>新增飞书机器人</Button></Space>}
+    >
+      <Alert
+        showIcon
+        type="info"
+        style={{ marginBottom: 12 }}
+        message="接入飞书群机器人"
+        description={<Text type="secondary">在飞书群里添加一个「自定义机器人」，把它的 Webhook 地址粘贴到这里即可；群里开启了签名校验的，再把密钥一起填上。</Text>}
+      />
+      <Table<WebhookChannelView>
+        size="small"
+        rowKey="name"
+        tableLayout="fixed"
+        scroll={{ x: 780 }}
+        loading={busy && !drawerOpen}
+        dataSource={settings.channels}
+        columns={columns}
+        pagination={false}
+        locale={{ emptyText: "还没有告警通道，点右上角「新增飞书机器人」开始。" }}
+      />
+      <Text type="secondary" style={{ display: "block", marginTop: 12 }}>
+        签名密钥只保存在本机，页面上不会显示原文；Webhook 地址按脱敏形式展示。
+      </Text>
+      <Text type="secondary" style={{ display: "block", marginTop: 6 }}>
+        会推送的情况：Agent 技能、MCP 服务、配置文件和提示词被改动，凭据泄露，以及运行时护栏拦截。普通文档改动不在监控范围内。
+      </Text>
+    </Card>}
+    <Drawer
+      title={editingName ? `编辑告警通道 · ${editingName}` : "新增飞书机器人"}
+      width={460}
+      open={drawerOpen}
+      onClose={() => setDrawerOpen(false)}
+      destroyOnClose
+      extra={<Space>
+        <Button loading={testingName === "form"} icon={<SendOutlined />} onClick={() => void runTest("form", formPayload())}>发送测试</Button>
+        <Button type="primary" loading={busy} onClick={() => void submitForm()}>保存</Button>
+      </Space>}
+    >
+      <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+        <div><Text strong>名称</Text><Input value={form.name} disabled={Boolean(editingName)} placeholder="例如：安全告警群" onChange={event => setForm({ ...form, name: event.target.value })} /></div>
+        <div><Text strong>类型</Text><Select style={{ width: "100%" }} value={form.type} options={(settings?.supportedTypes ?? ["feishu"]).map(type => ({ value: type, label: WEBHOOK_TYPE_LABEL[type] ?? type }))} onChange={type => setForm({ ...form, type })} /></div>
+        <div>
+          <Text strong>Webhook 地址</Text>
+          <Input.Password
+            value={form.url}
+            placeholder={editingName ? "留空 = 保持现有地址" : "https://open.feishu.cn/open-apis/bot/v2/hook/…"}
+            onChange={event => setForm({ ...form, url: event.target.value })}
+          />
+          <Text type="secondary">地址本身就是凭据，请勿外传。</Text>
+        </div>
+        <div>
+          <Text strong>签名密钥</Text>
+          <Input.Password
+            value={form.secret ?? ""}
+            disabled={clearSecret}
+            placeholder={editingName ? "留空 = 不修改" : "群机器人「安全设置」里的签名校验密钥（可留空）"}
+            onChange={event => setForm({ ...form, secret: event.target.value })}
+          />
+          <Text type="secondary">群机器人开了「签名校验」就填这里，否则可以留空。</Text>
+          {editingName && <Checkbox checked={clearSecret} onChange={event => setClearSecret(event.target.checked)}>清除已保存的密钥</Checkbox>}
+        </div>
+        <div><Text strong>最低严重度</Text><Select style={{ width: "100%" }} value={form.minSeverity} options={(settings?.severityOptions ?? [""]).map(value => ({ value, label: WEBHOOK_SEVERITY_LABEL[value] ?? value }))} onChange={minSeverity => setForm({ ...form, minSeverity })} /></div>
+        <div>
+          <Text strong>事件类型</Text>
+          <Checkbox.Group
+            style={{ display: "flex", flexDirection: "column", gap: 4 }}
+            value={form.events ?? []}
+            options={(settings?.eventOptions ?? []).map(option => ({ value: option.value, label: option.label }))}
+            onChange={values => setForm({ ...form, events: values as string[] })}
+          />
+          <Text type="secondary">留空表示接收全部事件。</Text>
+        </div>
+        <div><Text strong>冷却（秒）</Text><InputNumber min={0} max={86400} style={{ width: "100%" }} value={form.cooldownSeconds} onChange={value => setForm({ ...form, cooldownSeconds: value ?? undefined })} /></div>
+        <div><Text strong>启用</Text><Switch checked={form.enabled ?? true} onChange={enabled => setForm({ ...form, enabled })} /></div>
+        {testResults.form && <Alert showIcon type={testResults.form.ok ? "success" : "error"} message={testResults.form.ok ? "测试消息已发送到群里" : "测试未通过"} description={<Text type="secondary">{testVerdictText(testResults.form)}</Text>} />}
+      </Space>
+    </Drawer>
   </>;
 }
 

@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/defenseclaw/defenseclaw/internal/audit"
@@ -392,6 +393,53 @@ func TestSummarizeDrift(t *testing.T) {
 	summary := summarizeDrift(deltas)
 	if summary == "" {
 		t.Error("expected non-empty summary")
+	}
+}
+
+// The drift Details string is a JSON delta array, which the audit redactor
+// flattens into an unreadable placeholder. The structured companion must carry
+// the change categories and counts, in a stable order, so a notification can
+// say what changed without touching the raw details.
+func TestDriftStructuredPayloadCarriesChangeCounts(t *testing.T) {
+	deltas := []DriftDelta{
+		{Type: DriftNewFinding, Severity: "HIGH", Description: "new finding: A"},
+		{Type: DriftConfigMutation, Severity: "HIGH", Description: "config file modified: b.yml"},
+		{Type: DriftNewFinding, Severity: "MEDIUM", Description: "new finding: C"},
+	}
+
+	payload := driftStructuredPayload(deltas)
+	if payload == nil {
+		t.Fatal("expected a structured payload")
+	}
+	if got := payload["drift_total"]; got != 3 {
+		t.Errorf("drift_total = %v, want 3", got)
+	}
+	changes, ok := payload["drift_changes"].([]map[string]any)
+	if !ok {
+		t.Fatalf("drift_changes has unexpected type %T", payload["drift_changes"])
+	}
+	if len(changes) != 2 {
+		t.Fatalf("drift_changes = %#v, want 2 entries", changes)
+	}
+	// Sorted by type: config_mutation before new_finding.
+	if changes[0]["type"] != string(DriftConfigMutation) || changes[0]["count"] != 1 {
+		t.Errorf("changes[0] = %#v", changes[0])
+	}
+	if changes[1]["type"] != string(DriftNewFinding) || changes[1]["count"] != 2 {
+		t.Errorf("changes[1] = %#v", changes[1])
+	}
+	// The payload must never smuggle descriptions, hashes, or matched literals.
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	for _, leak := range []string{"new finding: A", "config file modified", "b.yml"} {
+		if strings.Contains(string(encoded), leak) {
+			t.Errorf("structured payload leaked %q: %s", leak, encoded)
+		}
+	}
+	if got := driftStructuredPayload(nil); got != nil {
+		t.Errorf("empty deltas should yield nil, got %#v", got)
 	}
 }
 

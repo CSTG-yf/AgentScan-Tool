@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -77,7 +78,7 @@ type WebhookDispatcher struct {
 
 type webhookEndpoint struct {
 	url         string
-	channelType string // slack, pagerduty, webex, generic
+	channelType string // slack, pagerduty, webex, feishu, generic
 	secret      string
 	roomID      string
 	timeout     time.Duration
@@ -545,16 +546,7 @@ func (d *WebhookDispatcher) send(ep *webhookEndpoint, event audit.Event) bool {
 	var payload []byte
 	var err error
 
-	switch ep.channelType {
-	case "slack":
-		payload, err = formatSlackPayload(event)
-	case "pagerduty":
-		payload, err = formatPagerDutyPayload(event, ep.secret)
-	case "webex":
-		payload, err = formatWebexPayload(event, ep.roomID)
-	default:
-		payload, err = formatGenericPayload(event)
-	}
+	payload, err = buildWebhookPayload(ep, event)
 	if err != nil {
 		d.logger.Printf("format error for %s: %v", ep.url, err)
 		record(0, 0, "failed")
@@ -583,23 +575,41 @@ func (d *WebhookDispatcher) send(ep *webhookEndpoint, event audit.Event) bool {
 		d.setAuthHeaders(req, ep, payload)
 
 		resp, doErr := d.client.Do(req)
-		cancel()
 		if doErr != nil {
+			cancel()
 			d.logger.Printf("send to %s attempt %d/%d failed: %v",
 				ep.url, attempt+1, webhookMaxRetries+1, doErr)
 			lastStatus = 0
 			continue
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 		resp.Body.Close()
+		cancel()
 		lastStatus = resp.StatusCode
 
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			ms := time.Since(start).Milliseconds()
-			if d.debug {
-				d.logger.Printf("sent to %s (status=%d action=%s severity=%s)",
-					ep.url, resp.StatusCode, event.Action, event.Severity)
+			// A 2xx is not proof of delivery: Feishu/Lark custom bots answer
+			// HTTP 200 with {"code":<non-zero>} when they reject the message
+			// (bad signature 19021, IP not allowed 19022, keyword missing
+			// 19024). Without this check every rejected alert would look
+			// delivered and be silently dropped.
+			if ok, retryable, detail := channelResponseResult(ep.channelType, body); !ok {
+				d.logger.Printf("%s accepted HTTP %d but rejected the payload (%s, retryable=%v)",
+					ep.url, resp.StatusCode, detail, retryable)
+				if retryable && attempt < webhookMaxRetries {
+					continue
+				}
+				ms := time.Since(start).Milliseconds()
+				record(resp.StatusCode, float64(ms), "failed")
+				ep.noteWebhookFailure(d, targetHash)
+				return false
 			}
+			ms := time.Since(start).Milliseconds()
+			// Delivered alerts are logged unconditionally: "the alert I saw in
+			// the chat, when did it leave the gateway" is the first question
+			// during an incident, and the log is the only place that answers it.
+			d.logger.Printf("delivered to %s (status=%d action=%s severity=%s latency=%dms)",
+				ep.url, resp.StatusCode, event.Action, event.Severity, ms)
 			record(resp.StatusCode, float64(ms), "delivered")
 			ep.noteWebhookSuccess(d, targetHash)
 			return true
@@ -951,6 +961,8 @@ func categorizeAction(action string) string {
 	case strings.Contains(action, "drift"),
 		strings.Contains(action, "rescan"):
 		return "drift"
+	case strings.Contains(action, "hook"):
+		return "hook"
 	case strings.Contains(action, "block"),
 		strings.Contains(action, "quarantine"),
 		strings.Contains(action, "disable"):
@@ -960,4 +972,469 @@ func categorizeAction(action string) string {
 	default:
 		return action
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Feishu / Lark custom bot (type: feishu)
+// ---------------------------------------------------------------------------
+//
+// A Feishu group "custom bot" is addressed by a webhook URL that already
+// carries the bot token; there is no login, OAuth, or app registration. The
+// only credential is an optional signing secret, and the signature travels in
+// the JSON body (not a header), so setAuthHeaders must leave Feishu alone.
+//
+// Two quirks drive this implementation:
+//   - The signature is base64(HMAC-SHA256(key = timestamp+"\n"+secret,
+//     msg = "")) with a second-resolution timestamp that must be within one
+//     hour of Feishu's clock.
+//   - Rejections still come back as HTTP 200 with a non-zero `code`, so
+//     callers must inspect the body (see channelResponseResult).
+
+const (
+	// feishuCodeRateLimited is the custom-bot frequency-control code. It is the
+	// only Feishu rejection worth retrying; the rest (19001/19002/19021/19022/
+	// 19024) are configuration errors that will fail identically forever.
+	feishuCodeRateLimited = 11232
+	// feishuCardDetailsLimit bounds the detail block so a huge redacted reason
+	// cannot make Feishu drop the whole card.
+	feishuCardDetailsLimit = 600
+)
+
+// buildWebhookPayload renders the channel-specific request body. Shared by the
+// dispatcher and the settings-API connectivity test so "test passes" implies
+// "a real event will also arrive".
+func buildWebhookPayload(ep *webhookEndpoint, event audit.Event) ([]byte, error) {
+	switch ep.channelType {
+	case "slack":
+		return formatSlackPayload(event)
+	case "pagerduty":
+		return formatPagerDutyPayload(event, ep.secret)
+	case "webex":
+		return formatWebexPayload(event, ep.roomID)
+	case "feishu":
+		return formatFeishuPayload(event, ep.secret, time.Now().Unix())
+	default:
+		return formatGenericPayload(event)
+	}
+}
+
+// feishuBodyCode extracts the business result code from a Feishu/Lark custom
+// bot response body. found is false when the body carries no recognisable
+// result (non-JSON, or a shape we do not know), in which case callers should
+// trust the HTTP status rather than invent a failure.
+func feishuBodyCode(body []byte) (code int, msg string, found bool) {
+	var resp struct {
+		Code          *int   `json:"code"`
+		Msg           string `json:"msg"`
+		StatusCode    *int   `json:"StatusCode"`
+		StatusMessage string `json:"StatusMessage"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return 0, "", false
+	}
+	switch {
+	case resp.Code != nil:
+		return *resp.Code, resp.Msg, true
+	case resp.StatusCode != nil:
+		return *resp.StatusCode, resp.StatusMessage, true
+	default:
+		return 0, "", false
+	}
+}
+
+// channelResponseResult reports whether a 2xx response actually represents a
+// delivered message for channels that can reject a request while still
+// answering 200. Channels without this quirk always succeed on 2xx.
+func channelResponseResult(channelType string, body []byte) (ok, retryable bool, detail string) {
+	if channelType != "feishu" {
+		return true, false, ""
+	}
+	code, msg, found := feishuBodyCode(body)
+	if !found {
+		// Non-JSON body (a proxy interstitial, a captive portal). Do not
+		// invent a failure we cannot prove; the HTTP status stands.
+		return true, false, ""
+	}
+	if code == 0 {
+		return true, false, ""
+	}
+	return false, code == feishuCodeRateLimited, fmt.Sprintf("code=%d msg=%s", code, truncateForCard(msg, 200))
+}
+
+// feishuSign computes the custom-bot signature:
+// base64(HMAC-SHA256(key = "<ts>\n<secret>", msg = "")).
+func feishuSign(secret string, ts int64) string {
+	mac := hmac.New(sha256.New, []byte(strconv.FormatInt(ts, 10)+"\n"+secret))
+	mac.Write(nil)
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func feishuSeverityTemplate(severity string) string {
+	switch strings.ToUpper(strings.TrimSpace(severity)) {
+	case "CRITICAL":
+		return "red"
+	case "HIGH":
+		return "orange"
+	case "MEDIUM":
+		return "yellow"
+	case "LOW":
+		return "green"
+	case "INFO":
+		return "grey"
+	default:
+		return "blue"
+	}
+}
+
+// feishuSeverityLabel renders the severity in the same plain Chinese the rest
+// of the card uses, keeping the English level in parentheses so it still lines
+// up with the desktop UI, the audit rows, and the channel's min_severity
+// setting.
+func feishuSeverityLabel(severity string) string {
+	switch strings.ToUpper(strings.TrimSpace(severity)) {
+	case "CRITICAL":
+		return "严重 (CRITICAL)"
+	case "HIGH":
+		return "高 (HIGH)"
+	case "MEDIUM":
+		return "中 (MEDIUM)"
+	case "LOW":
+		return "低 (LOW)"
+	case "INFO":
+		return "提示 (INFO)"
+	default:
+		return severity
+	}
+}
+
+// feishuActorLabel renders the audit actor (the component that raised the
+// event) in plain Chinese. Unknown actors pass through unchanged.
+func feishuActorLabel(actor string) string {
+	switch strings.TrimSpace(actor) {
+	case "defenseclaw-rescan":
+		return "完整性重扫"
+	case "defenseclaw-watcher":
+		return "文件监控"
+	case "defenseclaw-webhook":
+		return "通知通道"
+	case "defenseclaw":
+		return "TraceBastion"
+	default:
+		return actor
+	}
+}
+
+func feishuActionLabel(action string) string {
+	a := strings.ToLower(strings.TrimSpace(action))
+	switch {
+	case a == "webhook-test":
+		return "通道连通性测试"
+	case a == "drift":
+		return "配置漂移"
+	case a == "rescan":
+		return "完整性重扫"
+	case strings.Contains(a, "guardrail-block"):
+		return "LLM 护栏拦截"
+	case strings.Contains(a, "connector-hook-repaired"):
+		return "Hook 已被移除后自动恢复"
+	case strings.Contains(a, "block"):
+		return "已阻断"
+	default:
+		return action
+	}
+}
+
+// driftChangeLabels is the closed vocabulary of drift change categories,
+// rendered in the same plain Chinese the rest of the card uses. Keys mirror
+// watcher.DriftType; the gateway cannot import internal/watcher (that would
+// invert the dependency), so the mapping is duplicated here deliberately and
+// kept exhaustive over the categories the watcher emits.
+var driftChangeLabels = map[string]string{
+	"content_change":      "内容被改动",
+	"config_mutation":     "配置文件被改动",
+	"dependency_change":   "依赖清单被改动",
+	"new_endpoint":        "新增外联地址",
+	"removed_endpoint":    "移除外联地址",
+	"new_finding":         "新发现风险",
+	"resolved_finding":    "风险已消除",
+	"severity_escalation": "风险等级升高",
+}
+
+// feishuDriftDetailLines renders the structured drift summary as human-readable
+// lines ("配置文件被改动 ×1"). Returns nil when the event carries no drift
+// summary, so non-drift events keep showing their raw Details.
+//
+// This exists because the drift Details string is a JSON delta array: the audit
+// redactor cannot classify it and replaces the whole thing with a
+// `<redacted len=N sha=...>` placeholder, which chat clients then mangle into
+// a bare "len=86 sha=". The structured summary is a closed vocabulary this
+// package authored, so it can be shown verbatim.
+func feishuDriftDetailLines(event audit.Event) []string {
+	if len(event.Structured) == 0 {
+		return nil
+	}
+	raw, ok := event.Structured["drift_changes"]
+	if !ok {
+		return nil
+	}
+	items, ok := raw.([]map[string]any)
+	if !ok {
+		// Tolerate a JSON round-trip that turned the slice into []any.
+		generic, genericOK := raw.([]any)
+		if !genericOK {
+			return nil
+		}
+		items = make([]map[string]any, 0, len(generic))
+		for _, g := range generic {
+			if m, isMap := g.(map[string]any); isMap {
+				items = append(items, m)
+			}
+		}
+	}
+	lines := make([]string, 0, len(items))
+	for _, item := range items {
+		kind, _ := item["type"].(string)
+		if kind == "" {
+			continue
+		}
+		label, known := driftChangeLabels[kind]
+		if !known {
+			label = kind
+		}
+		lines = append(lines, fmt.Sprintf("%s ×%d", label, intField(item["count"])))
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return lines
+}
+
+// feishuInspectDetailLines renders the inspect-lane (AgentRange) block summary
+// as human-readable Chinese lines. The raw Details string for these events is a
+// "severity=… confidence=… reason=… mode=…" token soup whose rule titles the
+// sink redactor flattens into "<redacted … sha=…>", so an operator cannot see
+// which rule actually fired. The structured summary is a closed vocabulary this
+// package authored (rule ids + titles + confidence + mode), containing no file
+// content, evidence or matched literals, so it can be rendered verbatim.
+func feishuInspectDetailLines(event audit.Event) []string {
+	if len(event.Structured) == 0 {
+		return nil
+	}
+	raw, ok := event.Structured["inspect_summary"]
+	if !ok {
+		return nil
+	}
+	summary, ok := raw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	var lines []string
+	for _, rule := range mapSlice(summary["rules"]) {
+		title, _ := rule["title"].(string)
+		id, _ := rule["id"].(string)
+		switch {
+		case title != "" && id != "":
+			lines = append(lines, fmt.Sprintf("· %s（%s）", title, id))
+		case id != "":
+			lines = append(lines, "· "+id)
+		case title != "":
+			lines = append(lines, "· "+title)
+		}
+	}
+	if conf, ok := floatField(summary["confidence"]); ok && conf > 0 {
+		lines = append(lines, fmt.Sprintf("置信度：%.0f%%", conf*100))
+	}
+	if mode, _ := summary["mode"].(string); strings.TrimSpace(mode) != "" {
+		lines = append(lines, "处置："+feishuInspectModeLabel(mode))
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return lines
+}
+
+// feishuInspectModeLabel renders the guardrail mode in plain Chinese.
+func feishuInspectModeLabel(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "action":
+		return "已阻断（action 模式）"
+	case "observe":
+		return "观察未阻断（observe 模式）"
+	default:
+		return mode
+	}
+}
+
+// mapSlice coerces a structured slice of maps that may have arrived as
+// []map[string]any (in-process) or []any (after a JSON round-trip).
+func mapSlice(raw any) []map[string]any {
+	switch items := raw.(type) {
+	case []map[string]any:
+		return items
+	case []any:
+		out := make([]map[string]any, 0, len(items))
+		for _, item := range items {
+			if m, ok := item.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// floatField coerces a structured numeric that may be float64, float32, int,
+// int64 or json.Number.
+func floatField(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		if f, err := n.Float64(); err == nil {
+			return f, true
+		}
+	}
+	return 0, false
+}
+
+// intField coerces a structured-payload count that may have arrived as int,
+// int64, float64 (JSON round-trip), or json.Number.
+func intField(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i)
+		}
+	}
+	return 0
+}
+
+func truncateForCard(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	if limit <= 0 || len([]rune(value)) <= limit {
+		return value
+	}
+	runes := []rune(value)
+	return string(runes[:limit]) + "…"
+}
+
+// cardSafeText makes an audit detail string renderable in a Feishu card.
+//
+// Redaction placeholders look like `<redacted len=86 sha=abc12345>`. Feishu
+// parses the card body as markdown-with-inline-HTML, so an angle-bracketed
+// placeholder is consumed as an unknown tag and the operator sees a mutilated
+// fragment ("len=86 sha=") instead of "this value was withheld". Swapping the
+// angle brackets for guillemets keeps every character of the placeholder
+// visible without introducing markup.
+func cardSafeText(value string) string {
+	if !strings.ContainsAny(value, "<>") {
+		return value
+	}
+	value = strings.ReplaceAll(value, "<", "‹")
+	return strings.ReplaceAll(value, ">", "›")
+}
+
+func feishuCardField(label, value string) map[string]any {
+	return map[string]any{
+		"is_short": true,
+		"text":     map[string]any{"tag": "lark_md", "content": fmt.Sprintf("**%s**\n%s", label, value)},
+	}
+}
+
+// formatFeishuPayload builds an interactive (card 1.0) message. Card 1.0 is
+// deliberately chosen over card JSON 2.0: 2.0 needs Feishu client 7.20+ and
+// older clients show only the title, which would hide a security alert. The
+// title always contains "TraceBastion" so the optional custom-keyword security
+// setting is satisfied out of the box.
+func formatFeishuPayload(event audit.Event, secret string, ts int64) ([]byte, error) {
+	severity := strings.ToUpper(strings.TrimSpace(event.Severity))
+	if severity == "" {
+		severity = "INFO"
+	}
+	icon := webexSeverityIcon(severity)
+	title := fmt.Sprintf("%s TraceBastion · %s · %s", icon, severity, feishuActionLabel(event.Action))
+
+	fields := []map[string]any{
+		feishuCardField("动作", feishuActionLabel(event.Action)),
+		feishuCardField("严重级别", feishuSeverityLabel(severity)),
+	}
+	if event.Target != "" {
+		fields = append(fields, feishuCardField("目标", event.Target))
+	}
+	if event.Actor != "" {
+		fields = append(fields, feishuCardField("主体", feishuActorLabel(event.Actor)))
+	}
+	if event.Connector != "" {
+		fields = append(fields, feishuCardField("连接器", event.Connector))
+	}
+	if event.SessionID != "" {
+		fields = append(fields, feishuCardField("会话", event.SessionID))
+	}
+
+	elements := []any{
+		map[string]any{"tag": "div", "fields": fields},
+	}
+	// Inspect-lane (AgentRange) blocks and drift events both carry a
+	// machine-readable summary; prefer it over the raw Details string, which
+	// redaction flattens into an unreadable "<redacted len=N sha=...>"
+	// placeholder. Inspect rows go first so their rule titles render cleanly.
+	if lines := feishuInspectDetailLines(event); len(lines) > 0 {
+		content := "**详情**\n" + strings.Join(lines, "\n")
+		elements = append(elements, map[string]any{
+			"tag":  "div",
+			"text": map[string]any{"tag": "lark_md", "content": content},
+		})
+	} else if lines := feishuDriftDetailLines(event); len(lines) > 0 {
+		content := "**详情**\n" + strings.Join(lines, "\n")
+		elements = append(elements, map[string]any{
+			"tag":  "div",
+			"text": map[string]any{"tag": "lark_md", "content": content},
+		})
+	} else if details := truncateForCard(cardSafeText(event.Details), feishuCardDetailsLimit); details != "" {
+		elements = append(elements, map[string]any{
+			"tag":  "div",
+			"text": map[string]any{"tag": "lark_md", "content": "**详情**\n" + details},
+		})
+	}
+	elements = append(elements,
+		map[string]any{"tag": "hr"},
+		map[string]any{
+			"tag": "note",
+			"elements": []any{map[string]any{
+				"tag": "plain_text",
+				// Local time with an explicit zone label: the audit rows are UTC,
+				// and a card that says "03:20" while the operator's clock says
+				// "11:20" reads like the alert is six hours stale.
+				"content": fmt.Sprintf("TraceBastion 运行时防护 · Event %s · %s",
+					event.ID, event.Timestamp.Local().Format("2006-01-02 15:04:05 MST")),
+			}},
+		},
+	)
+
+	payload := map[string]any{
+		"msg_type": "interactive",
+		"card": map[string]any{
+			"config":   map[string]any{"wide_screen_mode": true},
+			"header":   map[string]any{"template": feishuSeverityTemplate(severity), "title": map[string]any{"tag": "plain_text", "content": title}},
+			"elements": elements,
+		},
+	}
+	if secret != "" {
+		payload["timestamp"] = strconv.FormatInt(ts, 10)
+		payload["sign"] = feishuSign(secret, ts)
+	}
+	return json.Marshal(payload)
 }

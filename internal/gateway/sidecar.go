@@ -87,6 +87,16 @@ type Sidecar struct {
 	apiServer          *APIServer
 	proxyMu            sync.RWMutex
 	guardrailProxy     *GuardrailProxy
+
+	// installWatcherMu guards the running InstallWatcher. The watcher is built
+	// inside runWatcher and lives for the process lifetime, but the webhook
+	// dispatcher it dispatches to is swapped on every settings save — so the
+	// sidecar has to be able to reach back into the running watcher and hand it
+	// the new dispatcher. Without this the watcher kept the dispatcher it was
+	// constructed with, and once a settings save closed that one, every drift
+	// alert was silently dropped (Dispatch on a closed dispatcher returns).
+	installWatcherMu sync.RWMutex
+	installWatcher   *watcher.InstallWatcher
 	apiRestartCh       chan struct{}
 	watcherRestartCh   chan struct{}
 	guardrailRestartCh chan struct{}
@@ -555,10 +565,40 @@ func (s *Sidecar) swapWebhooks(next *WebhookDispatcher) *WebhookDispatcher {
 		return nil
 	}
 	s.webhooksMu.Lock()
-	defer s.webhooksMu.Unlock()
 	previous := s.webhooks
 	s.webhooks = next
+	s.webhooksMu.Unlock()
+
+	// The watcher outlives the dispatcher: it was built once with whatever
+	// dispatcher existed at startup, so it must be re-pointed here or it keeps
+	// dispatching into the dispatcher we are about to close.
+	s.installWatcherMu.RLock()
+	w := s.installWatcher
+	s.installWatcherMu.RUnlock()
+	if w != nil {
+		if next != nil {
+			w.SetWebhookDispatcher(next)
+		} else {
+			w.SetWebhookDispatcher(nil)
+		}
+	}
+	// The API server also outlives the dispatcher: the inspect lane
+	// (/api/v1/inspect/*, driven by the AgentRange sidecar) dispatches its
+	// blocks through the APIServer's copy, so it must be re-pointed here too
+	// or it keeps alerting into the dispatcher we are about to close.
+	if api := s.apiSnapshot(); api != nil {
+		api.SetWebhookDispatcher(next)
+	}
 	return previous
+}
+
+func (s *Sidecar) setInstallWatcher(w *watcher.InstallWatcher) {
+	if s == nil {
+		return
+	}
+	s.installWatcherMu.Lock()
+	s.installWatcher = w
+	s.installWatcherMu.Unlock()
 }
 
 func (s *Sidecar) aiDiscoverySnapshot() *inventory.ContinuousDiscoveryService {
@@ -1082,6 +1122,11 @@ func (s *Sidecar) applyConfigReload(ctx context.Context, oldCfg, newCfg *config.
 		return nil
 	}
 	if len(diff.RestartRequired) > 0 {
+		// Log the full diff: "restart required for: gateway" alone does not say
+		// which gateway field moved, which makes this class of failure hard to
+		// diagnose from the desktop's error toast.
+		fmt.Fprintf(os.Stderr, "[sidecar] config reload blocked: restartRequired=%v changed=%v gatewayDiff=%v\n",
+			diff.RestartRequired, diff.Changed, describeGatewayDiff(oldCfg.Gateway, newCfg.Gateway))
 		return fmt.Errorf("config reload requires gateway restart for: %s", strings.Join(diff.RestartRequired, ", "))
 	}
 	if s == nil || s.currentConfig() == nil || newCfg == nil {
@@ -1757,6 +1802,10 @@ func (s *Sidecar) runWatcher(ctx context.Context) error {
 	if webhooks := s.webhooksSnapshot(); webhooks != nil {
 		w.SetWebhookDispatcher(webhooks)
 	}
+	// Register the running watcher so a later webhook settings save can
+	// re-point it at the new dispatcher (see swapWebhooks).
+	s.setInstallWatcher(w)
+	defer s.setInstallWatcher(nil)
 	// Wire the watcher's on-demand scan entry points into the API server so
 	// POST /api/v1/static-resources/{id}/scan and POST /api/v1/static-resources/rescan
 	// can trigger immediate re-scans from the desktop inventory page.
@@ -3691,6 +3740,11 @@ func (s *Sidecar) runAPI(ctx context.Context) error {
 	}
 	api.SetAIDiscoveryService(s.aiDiscoverySnapshot())
 	api.SetNotifier(s.osNotifier)
+	// Give the inspect lane the same dispatcher the proxy lane uses, so an
+	// AgentRange block delivered through /api/v1/inspect/* reaches the
+	// operator's configured chat channels (Feishu/Slack/...). Hot-reload
+	// re-points this via swapWebhooks.
+	api.SetWebhookDispatcher(s.webhooksSnapshot())
 	if s.opa != nil {
 		api.SetPolicyReloader(s.opa.Reload)
 	}

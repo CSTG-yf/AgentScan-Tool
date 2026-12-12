@@ -269,6 +269,51 @@ func (a *APIServer) logInspectAudit(r *http.Request, c *InspectRuntimeContext, i
 	if err != nil {
 		log.Printf("[inspect-audit] call=%s write failed: %v", c.CallID, err)
 	}
+
+	// External alerting for the inspect lane. This is the single audit choke
+	// point shared by all four /api/v1/inspect/* handlers, and it is the lane
+	// the AgentRange sidecar drives — the LLM-proxy lane dispatches its own
+	// blocks in proxy.go. Dispatch only on an enforced block (v.Action ==
+	// "block"); observe-mode would-blocks deliberately stay alert-free so the
+	// notification surface tracks real enforcement, not observations.
+	if v != nil && v.Action == "block" {
+		if d := a.webhookSnapshot(); d != nil {
+			// Build a small, closed summary for the chat card (rule titles +
+			// ids + confidence + mode). It carries no file content, evidence or
+			// matched literals, so the card renderer can print it verbatim
+			// instead of the redacted "severity=... reason=<redacted sha=...>"
+			// token soup the raw Details field would otherwise produce.
+			rules := make([]map[string]any, 0, len(v.Findings))
+			for _, f := range v.Findings {
+				id, title := f, ""
+				if i := strings.IndexByte(f, ':'); i >= 0 {
+					id, title = strings.TrimSpace(f[:i]), strings.TrimSpace(f[i+1:])
+				}
+				if id == "" {
+					continue
+				}
+				rules = append(rules, map[string]any{"id": id, "title": title})
+			}
+			d.Dispatch(audit.Event{
+				Timestamp: time.Now().UTC(),
+				Action:    action,
+				Target:    safeRuntimeLabel(target),
+				Actor:     "AgentRange",
+				Details: fmt.Sprintf("severity=%s confidence=%.2f reason=%s mode=%s",
+					v.Severity, v.Confidence, redaction.ForSinkReason(v.Reason), v.Mode),
+				Severity:  v.Severity,
+				Connector: "agentrange",
+				SessionID: c.SessionID,
+				Structured: map[string]any{
+					"inspect_summary": map[string]any{
+						"rules":      rules,
+						"confidence": v.Confidence,
+						"mode":       v.Mode,
+					},
+				},
+			})
+		}
+	}
 }
 
 type inspectRuntimeResult struct {

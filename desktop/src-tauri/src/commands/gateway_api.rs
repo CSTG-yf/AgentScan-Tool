@@ -96,8 +96,14 @@ fn request_bytes(
     let large_evaluation_import = method == "POST"
         && path.split('?').next().unwrap_or("") == "/api/v1/evaluations"
         && payload.len() >= (1 << 20);
+    // A webhook connectivity test round-trips to Feishu/Lark over the public
+    // internet, which routinely needs more than the default 3s budget.
+    let webhook_test = method == "POST"
+        && path.split('?').next().unwrap_or("") == "/api/v1/settings/webhooks/test";
     let (read_timeout, write_timeout) = if large_evaluation_import {
         (Duration::from_secs(60), Duration::from_secs(30))
+    } else if webhook_test {
+        (Duration::from_secs(30), Duration::from_secs(10))
     } else {
         (Duration::from_secs(3), Duration::from_secs(2))
     };
@@ -400,15 +406,32 @@ fn parse_http_response(response: &[u8]) -> Result<Vec<u8>, String> {
     };
 
     if !(200..300).contains(&status) {
-        let text = String::from_utf8_lossy(&body).trim().to_owned();
-        return Err(if text.is_empty() {
-            format!("gateway returned HTTP {status}")
-        } else {
-            format!("gateway returned HTTP {status}: {text}")
-        });
+        return Err(gateway_error_message(status, &body));
     }
 
     Ok(body)
+}
+
+/// Turns a Gateway error response into one line a user can read. The Gateway
+/// answers `{"error":"..."}` in Chinese for settings endpoints; surfacing the
+/// raw status line and JSON envelope to the UI looks like a crash, so the
+/// message is unwrapped here instead.
+fn gateway_error_message(status: u16, body: &[u8]) -> String {
+    let text = String::from_utf8_lossy(body);
+    let trimmed = text.trim();
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        if let Some(message) = value.get("error").and_then(|item| item.as_str()) {
+            let message = message.trim();
+            if !message.is_empty() {
+                return message.to_owned();
+            }
+        }
+    }
+    if trimmed.is_empty() {
+        format!("Gateway 暂时不可用（HTTP {status}）")
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, String> {

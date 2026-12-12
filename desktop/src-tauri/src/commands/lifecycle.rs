@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
+use crate::commands::yaml_edit;
 use crate::gateway_ownership;
 use crate::models::StaticResourceScanSettings;
 
@@ -520,7 +521,12 @@ pub(crate) fn ensure_gateway_home(app: &tauri::AppHandle, mode: &str) -> Result<
     ensure_gateway_home_with_port(app, mode, None)
 }
 
-/// Generates (or regenerates) the desktop home's `config.yaml`.
+/// Generates or updates the desktop home's `config.yaml`.
+///
+/// A fresh install gets the full generated file. An existing file is *edited*,
+/// never rewritten: the settings pages write alert channels, notification rules
+/// and privacy switches into the same file through the Gateway, so regenerating
+/// it on every start would silently discard everything the user saved.
 ///
 /// `port_override` is only set while switching to an alternative API port.
 /// Passing `None` keeps whatever port the existing config already records, so a
@@ -547,7 +553,89 @@ fn ensure_gateway_home_with_port(
     };
     let config_path = home.join("config.yaml");
     let api_port = port_override.unwrap_or_else(|| desktop_gateway_api_port(&home));
-    let home_path = yaml_quoted_path(&home);
+    let agentrange_root = configured_agentrange_root(app);
+    let static_scan_settings = read_static_resource_scan_settings_from_path(&config_path);
+    let watcher_enabled =
+        static_scan_settings.realtime_enabled || static_scan_settings.rescan_enabled;
+    let plugin_watcher_enabled = watcher_enabled && agentrange_root.is_none();
+    let skill_dirs = agentrange_root
+        .as_ref()
+        .map(|root| vec![root.join("skills")])
+        .unwrap_or_default();
+
+    let contents = match fs::read_to_string(&config_path) {
+        Ok(existing) if !existing.trim().is_empty() => merge_desktop_owned_keys(
+            &existing,
+            mode,
+            api_port,
+            agentrange_root.as_deref(),
+            static_scan_settings,
+            watcher_enabled,
+            plugin_watcher_enabled,
+            &skill_dirs,
+        ),
+        _ => render_full_config(
+            &home,
+            mode,
+            api_port,
+            agentrange_root.as_deref(),
+            static_scan_settings,
+            watcher_enabled,
+            plugin_watcher_enabled,
+            &skill_dirs,
+        ),
+    };
+    fs::write(&config_path, contents)
+        .map_err(|error| format!("write {}: {error}", config_path.display()))?;
+    Ok(home)
+}
+
+/// Updates only the keys the desktop owns, leaving every other line alone.
+///
+/// Owned keys: `guardrail.mode`, `gateway.api_port`, `watch.*`, `claw.*` and
+/// `gateway.watcher.*`. Everything else — `webhooks`, `notifications`,
+/// `privacy`, policy paths, judge settings, operator edits — is preserved
+/// verbatim, because those are written through the Gateway settings APIs.
+#[allow(clippy::too_many_arguments)]
+fn merge_desktop_owned_keys(
+    existing: &str,
+    mode: &str,
+    api_port: u16,
+    agentrange_root: Option<&Path>,
+    static_scan_settings: StaticResourceScanSettings,
+    watcher_enabled: bool,
+    plugin_watcher_enabled: bool,
+    skill_dirs: &[PathBuf],
+) -> String {
+    let mut text = yaml_edit::set_scalar(existing, &["guardrail", "mode"], mode);
+    text = yaml_edit::set_scalar(&text, &["gateway", "api_port"], &api_port.to_string());
+    text = yaml_edit::replace_block(&text, &["watch"], &render_watch_block(static_scan_settings));
+
+    // `claw` is only rewritten when it exists: an install that never had a
+    // workspace keeps its `claw:` block exactly as it is.
+    if yaml_edit::block_text(&text, &["claw"]).is_some() {
+        text = yaml_edit::replace_block(&text, &["claw"], &render_claw_block(agentrange_root));
+    }
+
+    let skill_dirs_yaml = render_yaml_path_list(skill_dirs, 8);
+    let watcher_block = format!(
+        "  watcher:\n    enabled: {watcher_enabled}\n    skill:\n      enabled: {watcher_enabled}\n      take_action: false\n      dirs: {skill_dirs_yaml}\n    plugin:\n      enabled: {plugin_watcher_enabled}\n      take_action: false\n      dirs: []\n    mcp:\n      take_action: false"
+    );
+    yaml_edit::replace_block(&text, &["gateway", "watcher"], &watcher_block)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_full_config(
+    home: &Path,
+    mode: &str,
+    api_port: u16,
+    agentrange_root: Option<&Path>,
+    static_scan_settings: StaticResourceScanSettings,
+    watcher_enabled: bool,
+    plugin_watcher_enabled: bool,
+    skill_dirs: &[PathBuf],
+) -> String {
+    let home_path = yaml_quoted_path(home);
     let audit_db = yaml_quoted_path(&home.join("audit.db"));
     let judge_bodies_db = yaml_quoted_path(&home.join("judge_bodies.db"));
     let quarantine_dir = yaml_quoted_path(&home.join("quarantine"));
@@ -559,19 +647,10 @@ fn ensure_gateway_home_with_port(
     } else {
         "darwin"
     };
-    let agentrange_root = configured_agentrange_root(app);
-    let claw_block = render_claw_block(agentrange_root.as_deref());
-    let skill_dirs = agentrange_root
-        .as_ref()
-        .map(|root| vec![root.join("skills")])
-        .unwrap_or_default();
-    let skill_dirs_yaml = render_yaml_path_list(&skill_dirs, 8);
-    let static_scan_settings = read_static_resource_scan_settings_from_path(&config_path);
+    let claw_block = render_claw_block(agentrange_root);
+    let skill_dirs_yaml = render_yaml_path_list(skill_dirs, 8);
     let watch_block = render_watch_block(static_scan_settings);
-    let watcher_enabled =
-        static_scan_settings.realtime_enabled || static_scan_settings.rescan_enabled;
-    let plugin_watcher_enabled = watcher_enabled && agentrange_root.is_none();
-    let contents = format!(
+    format!(
         r#"config_version: 7
 data_dir: {home}
 audit_db: {audit_db}
@@ -645,10 +724,7 @@ gateway:
         skill_dirs_yaml = skill_dirs_yaml,
         plugin_watcher_enabled = plugin_watcher_enabled,
         api_port = api_port
-    );
-    fs::write(&config_path, contents)
-        .map_err(|error| format!("write {}: {error}", config_path.display()))?;
-    Ok(home)
+    )
 }
 
 pub(crate) fn run_gateway_action_for_mode(
@@ -1224,5 +1300,88 @@ mod tests {
         // running" noise; the safe default is "nothing to warn about".
         let decoded: GatewayExitState = serde_json::from_str("{}").unwrap();
         assert!(decoded.stopped);
+    }
+
+    /// Everything the settings pages write through the Gateway must survive a
+    /// desktop restart; only the desktop-owned keys may change.
+    #[test]
+    fn startup_merge_keeps_user_saved_settings() {
+        let existing = "\
+config_version: 7
+data_dir: \"C:\\\\home\"
+webhooks:
+  - name: 飞书 安全群
+    type: feishu
+    url: https://open.feishu.cn/open-apis/bot/v2/hook/abc
+    secret_file: \"C:\\\\home\\\\secrets\\\\webhook-ch-1.key\"
+    min_severity: HIGH
+    enabled: true
+notifications:
+  enabled: true
+  dedup_window: 45s
+privacy:
+  disable_redaction: false
+guardrail:
+  enabled: true
+  mode: observe
+  retain_judge_bodies: true
+watch:
+  debounce_ms: 500
+  realtime_enabled: true
+  rescan_enabled: false
+gateway:
+  api_port: 18970
+  watcher:
+    enabled: true
+    skill:
+      enabled: true
+";
+        let merged = merge_desktop_owned_keys(
+            existing,
+            "action",
+            18971,
+            None,
+            StaticResourceScanSettings::default(),
+            true,
+            true,
+            &[],
+        );
+        assert!(merged.contains("  - name: 飞书 安全群"));
+        assert!(merged.contains("secret_file: \"C:\\\\home\\\\secrets\\\\webhook-ch-1.key\""));
+        assert!(merged.contains("  dedup_window: 45s"));
+        assert!(merged.contains("  retain_judge_bodies: true"));
+        assert!(merged.contains("  disable_redaction: false"));
+        assert!(merged.contains("  mode: action"));
+        assert!(merged.contains("  api_port: 18971"));
+        // No duplicate blocks.
+        assert_eq!(merged.matches("webhooks:").count(), 1);
+        assert_eq!(merged.matches("notifications:").count(), 1);
+        assert_eq!(merged.matches("watch:").count(), 1);
+        assert_eq!(merged.matches("  api_port:").count(), 1);
+    }
+
+    #[test]
+    fn startup_merge_keeps_operator_edits_inside_owned_blocks() {
+        let existing = "\
+guardrail:
+  enabled: true
+  mode: observe
+  custom_operator_key: keep-me
+gateway:
+  api_port: 18970
+  token_env: DEFENSECLAW_GATEWAY_TOKEN
+";
+        let merged = merge_desktop_owned_keys(
+            existing,
+            "observe",
+            18970,
+            None,
+            StaticResourceScanSettings::default(),
+            true,
+            true,
+            &[],
+        );
+        assert!(merged.contains("  custom_operator_key: keep-me"));
+        assert!(merged.contains("  token_env: DEFENSECLAW_GATEWAY_TOKEN"));
     }
 }

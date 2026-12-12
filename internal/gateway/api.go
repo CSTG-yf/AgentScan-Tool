@@ -70,6 +70,16 @@ type APIServer struct {
 	notifier    *notifier.Dispatcher
 	aiDiscovery *inventory.ContinuousDiscoveryService
 
+	// webhookDispatcher, when set, receives runtime block events raised by
+	// the inspect lane (/api/v1/inspect/*). The LLM-proxy lane already has a
+	// dispatcher on GuardrailProxy; the inspect lane — which the AgentRange
+	// sidecar funnels its detections through — previously had no external
+	// sink, so operator chat channels never saw those blocks. Guarded by
+	// webhookMu because the sidecar swaps it on hot-reload while inspect
+	// requests are in flight.
+	webhookMu         sync.RWMutex
+	webhookDispatcher *WebhookDispatcher
+
 	// cfgMu protects mutable fields in scannerCfg.Guardrail (Mode,
 	// ScannerMode) which can be changed at runtime via the PATCH
 	// /v1/guardrail/config endpoint while other goroutines read them.
@@ -569,6 +579,23 @@ func (a *APIServer) SetNotifier(n *notifier.Dispatcher) {
 	a.notifier = n
 }
 
+// SetWebhookDispatcher attaches the webhook dispatcher used to alert external
+// chat channels when the inspect lane (/api/v1/inspect/*) blocks a tool call or
+// message. Safe to call with nil — the dispatch site guards on a nil snapshot.
+func (a *APIServer) SetWebhookDispatcher(d *WebhookDispatcher) {
+	a.webhookMu.Lock()
+	a.webhookDispatcher = d
+	a.webhookMu.Unlock()
+}
+
+// webhookSnapshot returns the current inspect-lane dispatcher under the lock so
+// a hot-reload swap cannot race an in-flight inspect request.
+func (a *APIServer) webhookSnapshot() *WebhookDispatcher {
+	a.webhookMu.RLock()
+	defer a.webhookMu.RUnlock()
+	return a.webhookDispatcher
+}
+
 func (a *APIServer) connectorName() string {
 	if a.scannerCfg != nil {
 		if c := strings.TrimSpace(a.scannerCfg.Guardrail.Connector); c != "" {
@@ -879,6 +906,8 @@ func (a *APIServer) Run(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/settings/notifications", a.handleNotificationSettings)
 	mux.HandleFunc("/api/v1/settings/storage", a.handleStorageSettings)
 	mux.HandleFunc("/api/v1/settings/versions", a.handleVersionSettings)
+	mux.HandleFunc("/api/v1/settings/webhooks", a.handleWebhookSettings)
+	mux.HandleFunc("/api/v1/settings/webhooks/test", a.handleWebhookTest)
 	mux.HandleFunc("/api/v1/diagnostics/run", a.handleDiagnosticsRun)
 	mux.HandleFunc("/api/v1/diagnostics/export", a.handleDiagnosticsExport)
 	mux.HandleFunc("/api/v1/gateway-audit", a.handleGatewayAuditInventory)
