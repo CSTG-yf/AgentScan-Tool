@@ -126,9 +126,9 @@ function ProfileSection<T extends object>({ title, side }: {
     title: string;
     side: ProfileSectionModel<T>;
 }) {
-    return <Card bordered={false} className="workspace-table-card"><Space direction="vertical" size={16} className="governance-full-width">
-    <Space className="governance-toolbar" wrap>
-      <Text strong>{title}</Text>
+    return <Card variant="borderless" className="governance-rule-card"><Space orientation="vertical" size={14} className="governance-full-width">
+    <Title level={4}>{title}</Title>
+    <Space wrap>
       <Input.Search allowClear placeholder="搜索方案 Key / 名称 / 描述" value={side.keyword} onChange={event => side.setKeyword(event.target.value)} onSearch={side.applyFilter} className="governance-search"/>
       <Select value={side.enabled} onChange={side.setEnabled} options={[...side.enabledOptions]} className="governance-filter-select"/>
       <Button icon={<SearchOutlined />} onClick={side.applyFilter}>查询</Button><Button onClick={side.resetFilter}>重置</Button>

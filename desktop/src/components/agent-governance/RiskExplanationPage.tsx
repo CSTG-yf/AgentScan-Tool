@@ -88,9 +88,12 @@ function RuleSection<T extends object>({ title, description, section }: {
     description: string;
     section: RuleSectionModel<T>;
 }) {
-    return <Card bordered={false} className="workspace-table-card"><Space direction="vertical" size={16} className="governance-full-width">
-    <div><Text strong>{title}</Text><br /><Text type="secondary">{description}</Text></div>
-    <Space className="governance-toolbar" wrap>
+    return <Card variant="borderless" className="governance-rule-card"><Space orientation="vertical" size={14} className="governance-full-width">
+    <div className="governance-rule-heading">
+      <Typography.Title level={4}>{title}</Typography.Title>
+      <Text type="secondary">{description}</Text>
+    </div>
+    <Space wrap>
       <Input.Search allowClear placeholder={section.placeholder} value={section.keyword} onChange={event => section.setKeyword(event.target.value)} onSearch={section.applyFilter} className="governance-search-wide"/>
       <Select value={section.level} onChange={section.setLevel} options={section.levelOptions} className="governance-filter-select"/>
       <Select value={section.enabled} onChange={section.setEnabled} options={[...section.enabledOptions]} className="governance-filter-select"/>
